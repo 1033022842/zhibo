@@ -31,6 +31,15 @@
 	var ARROW_SEL = '#pfp-carousel #prevBtn, #pfp-carousel #nextBtn';
 	var ARROW_CLASSES = ['hidden', 'invisible', 'opacity-0', 'pointer-events-none'];
 
+	/* C. 裸未签名 /storage/ 地址：素材已迁独立存储，主站 nginx 对整个 /storage/ location 直接
+	   return 403。这种前缀的 loop 一定播不出来，当成「没有动图」处理，别白等一次必然失败的请求。 */
+	function bareStorageUrl(u) {
+		if (!u) return false;
+		var s = String(u);
+		return /^\/(?:public\/)?storage\//.test(s) ||
+			/^https?:\/\/[^/]+\/(?:public\/)?storage\//.test(s);
+	}
+
 	/* ---------- role_key：地址栏 ?id= 优先，回退消息列表里选中的角色 ---------- */
 	function urlRoleKey() {
 		var m = /[?&]id=([^&#]*)/.exec(window.location.search || '');
@@ -143,7 +152,8 @@
 		var item = firstItem();
 		if (!v || !item) return;
 		var src = v.getAttribute('data-src') || loopUrl;
-		if (!src) return;
+		/* 裸 /storage/ 必然 403：不设 src、不 load，也不进动图模式 */
+		if (!src || bareStorageUrl(src)) return;
 		if (v.getAttribute('src') !== src) {
 			v.setAttribute('src', src);
 			try { v.load() } catch (e) {}   /* preload=none 时必须显式 load，否则永不发起请求 */
@@ -363,6 +373,9 @@
 		loopUrl = typeof d.loop_url === 'string' ? d.loop_url : (d.loopUrl || '');
 		if (!coverUrl) coverUrl = c.cover;
 		if (!loopUrl) loopUrl = c.loop;
+		/* 服务端已按「对象真实存在」过滤过 loop_url；这里再兜一层，历史上缓存下来的
+		   裸 /storage/ai_media/<name>/loop.mp4（未签名）在独立存储上线后必然 404/403 */
+		if (loopUrl && bareStorageUrl(loopUrl)) loopUrl = '';
 		if (!loopUrl) {
 			if (mode === 'video') mode = 'photo';
 			var v = firstItem() ? firstItem().querySelector('.' + VIDEO_CLASS) : null;

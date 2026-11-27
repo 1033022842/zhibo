@@ -174,11 +174,9 @@
                 : 'Delete this conversation? It will be removed from your list.'
             function doDelete() {
                 try {
-                    var list = JSON.parse(localStorage.getItem('pageList') || '[]')
-                    if (Array.isArray(list)) {
-                        list = list.filter(function (t) { return String(t && t.id) !== id })
-                        localStorage.setItem('pageList', JSON.stringify(list))
-                    }
+                    var list = loadPageList()
+                    list = list.filter(function (t) { return String(t && t.id) !== id })
+                    localStorage.setItem('pageList', JSON.stringify(list))
                 } catch (err) {}
                 if (/^my-/.test(id)) {
                     try { localStorage.removeItem('myPersona:' + id); localStorage.removeItem('myVoice:' + id) } catch (err) {}
@@ -244,9 +242,49 @@
         return true
     }
 
-    function readPageList() {
+    // 媒体已迁到独立存储：裸 /storage/ 一律视为过期（主站 nginx 对该前缀直接 403），
+    // 旧版 pageList 条目里存的正是这种地址（如 /storage/home_character/.../xxx.webp）。
+    // 净化只清媒体字段，条目本身保留：否则侧边栏的历史会话会整条消失，
+    // 图片由占位图兜住，等目录接口重新拉回签名地址。
+    function sanitizePageList(list) {
+        if (!Array.isArray(list)) return []
+        var MEDIA_KEYS = ['image', 'cover_url', 'preview_url', 'video_url']
+        var out = []
+        for (var i = 0; i < list.length; i++) {
+            var item = list[i]
+            if (!item || typeof item !== 'object') continue
+            var clean = {}
+            for (var k in item) {
+                if (Object.prototype.hasOwnProperty.call(item, k)) clean[k] = item[k]
+            }
+            for (var j = 0; j < MEDIA_KEYS.length; j++) {
+                var mk = MEDIA_KEYS[j]
+                if (clean[mk] && !signedUrlAlive(clean[mk])) clean[mk] = ''
+            }
+            out.push(clean)
+        }
+        return out
+    }
+
+    // 统一读取入口：所有直接 JSON.parse(pageList) 的地方都改走这里，读出即净化并写回，
+    // 避免旧签名 / 裸 /storage/ 地址被拿去渲染 <img>，打出必然 403 的请求。
+    function loadPageList() {
         var list = []
         try { list = JSON.parse(localStorage.getItem('pageList') || '[]') || [] } catch (e) { list = [] }
+        if (!Array.isArray(list)) return []
+        var clean = sanitizePageList(list)
+        try {
+            if (JSON.stringify(clean) !== JSON.stringify(list)) {
+                localStorage.setItem('pageList', JSON.stringify(clean))
+                localStorage.removeItem('pageList_saved_at')
+            }
+        } catch (e) {}
+        return clean
+    }
+
+    function readPageList() {
+        // 先净化再按 convAlive 过滤：convAlive 语义不变，只是不再因为旧媒体地址整条丢掉会话
+        var list = loadPageList()
         if (!Array.isArray(list)) return []
         var alive = list.filter(convAlive)
         if (alive.length !== list.length) {
@@ -516,8 +554,7 @@
     // 首页跳过来的角色没有平台内容 id，需要前端把人设一起带上
     function currentPersona() {
         var conv = currentConversation()
-        var list = []
-        try { list = JSON.parse(localStorage.getItem('pageList') || '[]') || [] } catch (e) { list = [] }
+        var list = loadPageList()
         for (var i = 0; i < list.length; i++) {
             if (String(list[i] && list[i].id) === String(conv.id)) {
                 return { name: list[i].title || conv.name, desc: list[i].description || '' }
@@ -1960,8 +1997,7 @@
             var cached = localStorage.getItem('myVoice:' + id)
             if (cached) return normalizeVoicePreset(cached)
         } catch (e) {}
-        var list = []
-        try { list = JSON.parse(localStorage.getItem('pageList') || '[]') || [] } catch (e) { list = [] }
+        var list = loadPageList()
         for (var i = 0; i < list.length; i++) {
             if (String(list[i] && list[i].id) === id) return normalizeVoicePreset(list[i].voice)
         }
@@ -2848,7 +2884,8 @@
             convItems[cid] = conv
 
             var img = String(conv.image || '').split(',')[0]
-            if (!img) img = avatarPlaceholder(conv.title)
+            // 裸 /storage/ 或已过期的签名地址不在 <img> 上用，直接占位，别再打必然 403 / 410 的请求
+            if (!img || !signedUrlAlive(img)) img = avatarPlaceholder(conv.title)
             var rendered = template.replace("{{name}}", conv.title == null ? '' : conv.title)
             .replace("{{imgUrl}}", img)
             .replace("{{message}}", conv.description == null ? '' : conv.description)
@@ -3078,8 +3115,8 @@
                         // 合并而非整表替换：保留 Home 页写入的 home-N / 自建 my-N 条目，
                         // 否则按 ?id=home-N 进入时会退化成数字 N 命中错误的平台角色
                         try {
-                            var prev = []
-                            try { prev = JSON.parse(localStorage.getItem('pageList') || '[]') || [] } catch (e2) {}
+                            // 旧条目先净化（裸 /storage/ 一律清空），避免合并后又把失效地址写回缓存
+                            var prev = loadPageList()
                             var keep = prev.filter(function (t) { return t && !/^\d+$/.test(String(t.id)) && convAlive(t) })
                             localStorage.setItem('pageList', JSON.stringify(keep.concat(list)))
                             localStorage.setItem('pageList_saved_at', String(Date.now()))
@@ -3168,15 +3205,20 @@
         // 资料缺失（如 pagelist 拉取失败）时标题兜底为 AI Chat，绝不显示 home-14 这类裸归档键
         var fallbackTitle = ((src && src.title) || conv.title || '')
         if (fallbackTitle === '' || fallbackTitle === activeConvId) fallbackTitle = 'AI Chat'
+        // 媒体已迁独立存储：过期签名 / 裸 /storage/ 封面不进条目，渲染时统一走占位图
+        var coverSrc = (src && src.cover_url) || conv.image || ''
+        if (!signedUrlAlive(coverSrc)) coverSrc = ''
         var item = {
             id: activeConvId,
             title: fallbackTitle,
-            image: (src && src.cover_url) || conv.image || '',
+            image: coverSrc,
             description: (src && src.description) || conv.description || '',
             time: 'now'
         }
         var template = String($('#user-template').html() || '')
-        var img = String(item.image || '').split(',')[0] || avatarPlaceholder(item.title)
+        var img = String(item.image || '').split(',')[0]
+        // 同上：媒体已迁独立存储，过期/裸路径只给占位图
+        if (!img || !signedUrlAlive(img)) img = avatarPlaceholder(item.title)
         var rendered = template.replace('{{name}}', item.title)
             .replace('{{imgUrl}}', img)
             .replace('{{message}}', item.description)

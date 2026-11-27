@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace app\live\service;
 
+use app\common\library\media\Media;
+
 /**
  * 角色资料解析（纯逻辑，可脱离数据库做本地回归）。
  *
@@ -19,6 +21,15 @@ final class PersonaProfileService
     public const KIND_HOME    = 'home';
     public const KIND_CONTENT = 'content';
     public const KIND_NONE    = 'none';
+
+    /** 动图对象存在性缓存有效期（秒）：对象后补上传后最多 10 分钟内生效 */
+    private const LOOP_EXISTS_TTL = 600;
+
+    /** 对象存在性进程内缓存：键 project|name，值 bool */
+    private static array $homeLoopExists = [];
+
+    /** 存在性文件缓存路径；null=尚未解析，''=不可用（只用进程内缓存） */
+    private static ?string $homeLoopCacheFile = null;
 
     /**
      * 首页角色的人工确认补充配置（只按 id+name 双键命中，避免同号串角）。
@@ -308,7 +319,8 @@ final class PersonaProfileService
         // 身份保持首页行：名字 / 封面 / 动图。内容表封面绝不借给首页身份（空也不借）。
         $out['name'] = $homeName;
         $out['cover'] = (string) ($homeRow['cover_url'] ?? '');
-        $out['loop_url'] = '/storage/ai_media/' . $homeName . '/loop.mp4';
+        // 同上：动图按首页身份给，但对象不存在就不下发（老角色没有 loop.mp4）
+        $out['loop_url'] = self::homeLoopUrl($homeName);
 
         // 简介：内容行的短简介优先（结构化提示串同样不展示）；否则真实首页简介；再否则 tagline
         $contentDesc = trim((string) ($contentRow['description'] ?? ''));
@@ -366,11 +378,161 @@ final class PersonaProfileService
         $out['cover']       = (string) ($row['cover_url'] ?? '');
 
         // 素材命名约定与 Home::characters / chat-pfp-loop.js 一致：ai_media/<name>/loop.mp4
-        if (trim($name) !== '') {
-            $out['loop_url'] = '/storage/ai_media/' . $name . '/loop.mp4';
-        }
+        // 但老角色没有这个对象（对象存储里只有新欧美角色的 loop.mp4），无条件下发会让前端
+        // 白等一次必然 404 的请求；所以交给 homeLoopUrl 先确认对象真实存在。
+        $out['loop_url'] = self::homeLoopUrl($name);
         // lp_home_character 没有族裔 / 性格 / 爱好 / 关系 / 场景字段：
         // 不按同名或同号去借 lp_ai_content 的人设（会再次串成另一个角色）。
+    }
+
+    /**
+     * 首页角色动图地址：对象存储里确实存在 loop.mp4 才下发。
+     *
+     * 背景：素材约定是 ai_media/<name>/loop.mp4，但只有新欧美角色（home 88..135）真的上传了，
+     * 老角色（home-56 Yukimura Alice / home-23 Elena / home-52 Amamiya Murasaki …）没有这个
+     * 对象；签名后变成 https://media.<site>/sec/<project>/ai_media/<name>/loop.mp4 → 404，
+     * chat-pfp-loop.js 还要为它空等一次请求。所以启用独立存储时先 HEAD 一次，
+     * 对象不存在就不下发（返回空串），避免前端 404 空等。
+     *
+     * 本地存储模式（Media::enabled() 为 false）行为不变：直接返回候选路径。
+     * 纯 CLI 回归环境没有 ThinkPHP 应用上下文（config()/app() 未定义），同样按本地模式处理。
+     *
+     * @param string $name 首页角色名，原样拼进路径（key 里就是空格，不做 urlencode）
+     */
+    private static function homeLoopUrl(string $name): string
+    {
+        if (trim($name) === '') {
+            return '';
+        }
+        $candidate = '/storage/ai_media/' . $name . '/loop.mp4';
+
+        // 未启用独立存储：保持原行为（本地 /storage 目录直接可用）
+        try {
+            $enabled = Media::enabled();
+        } catch (\Throwable $e) {
+            $enabled = false;
+        }
+        if (!$enabled) {
+            return $candidate;
+        }
+
+        $project = '';
+        try {
+            $project = (string) config('media.project');
+        } catch (\Throwable $e) {
+            $project = '';
+        }
+        $memoKey = $project . '|' . $name;
+        if (isset(self::$homeLoopExists[$memoKey])) {
+            return self::$homeLoopExists[$memoKey] ? $candidate : '';
+        }
+
+        $exists = self::homeLoopExistsInStore($memoKey, $candidate);
+        self::$homeLoopExists[$memoKey] = $exists;
+
+        return $exists ? $candidate : '';
+    }
+
+    /**
+     * 查询（带文件缓存）对象是否存在。任何异常 / 读失败都当作「不存在」，
+     * 宁可不播动图，也不要给浏览器一个必然 404 的地址。
+     *
+     * @param string $memoKey   进程内缓存键：project|name
+     * @param string $candidate 候选存储路径 /storage/ai_media/<name>/loop.mp4
+     */
+    private static function homeLoopExistsInStore(string $memoKey, string $candidate): bool
+    {
+        $cacheFile = self::homeLoopCacheFile();
+        $now       = time();
+        $map       = $cacheFile === '' ? [] : self::readHomeLoopCache($cacheFile);
+
+        if (isset($map[$memoKey]['ok'], $map[$memoKey]['at'])
+            && $now - (int) $map[$memoKey]['at'] < self::LOOP_EXISTS_TTL) {
+            return (bool) $map[$memoKey]['ok'];
+        }
+
+        try {
+            $exists = Media::s3()->exists(Media::keyFor($candidate));
+        } catch (\Throwable $e) {
+            $exists = false;
+        }
+
+        if ($cacheFile !== '') {
+            foreach ($map as $k => $v) {
+                if (!is_array($v) || $now - (int) ($v['at'] ?? 0) >= self::LOOP_EXISTS_TTL) {
+                    unset($map[$k]);
+                }
+            }
+            $map[$memoKey] = ['ok' => $exists, 'at' => $now];
+            self::writeHomeLoopCache($cacheFile, $map);
+        }
+
+        return $exists;
+    }
+
+    /**
+     * 缓存文件 runtime/cache/home_loop_exists.json；拿不到 runtime 目录时返回 ''（只用进程内缓存）。
+     * 读 / 写失败都不抛错。
+     */
+    private static function homeLoopCacheFile(): string
+    {
+        if (self::$homeLoopCacheFile !== null) {
+            return self::$homeLoopCacheFile;
+        }
+        $root = '';
+        try {
+            if (function_exists('runtime_path')) {
+                $root = (string) runtime_path();
+            } elseif (function_exists('app')) {
+                $root = (string) app()->getRuntimePath();
+            }
+        } catch (\Throwable $e) {
+            $root = '';
+        }
+        if ($root === '') {
+            return self::$homeLoopCacheFile = '';
+        }
+        $dir = rtrim($root, '/\\') . DIRECTORY_SEPARATOR . 'cache';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+        if (!is_dir($dir) || !is_writable($dir)) {
+            return self::$homeLoopCacheFile = '';
+        }
+
+        return self::$homeLoopCacheFile = $dir . DIRECTORY_SEPARATOR . 'home_loop_exists.json';
+    }
+
+    /**
+     * @return array<string, array{ok:bool, at:int}>
+     */
+    private static function readHomeLoopCache(string $file): array
+    {
+        if (!is_file($file)) {
+            return [];
+        }
+        $raw = @file_get_contents($file);
+        if (!is_string($raw) || $raw === '') {
+            return [];
+        }
+        $data = json_decode($raw, true);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * @param array<string, array{ok:bool, at:int}> $map
+     */
+    private static function writeHomeLoopCache(string $file, array $map): void
+    {
+        $tmp = $file . '.' . getmypid() . '.tmp';
+        $ok  = @file_put_contents($tmp, json_encode($map, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        if ($ok === false) {
+            return;
+        }
+        if (!@rename($tmp, $file)) {
+            @unlink($tmp);
+        }
     }
 
     /**

@@ -24,6 +24,22 @@ class MediaUrlSigner
     /** 字段名白名单（大小写不敏感，子串匹配） */
     private const KEY_PATTERN = '/(url|cover|poster|video|image|avatar|icon|thumb|banner|media|file|photo|picture|src|background|persona)/i';
 
+    /**
+     * 字段名黑名单（大小写不敏感，精确匹配）：这些字段存的是对象 key / 相对路径本身，
+     * 不是给浏览器用的地址，签名后语义就变了，必须原样保留。
+     *
+     * @var string[]
+     */
+    private const KEY_SKIP = [
+        'path',
+        'storage_path',
+        'relative_path',
+        'key',
+        'object_key',
+        'file_path',
+        'source_path',
+    ];
+
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
@@ -92,7 +108,16 @@ class MediaUrlSigner
         if (!is_string($node) || $node === '') {
             return $node;
         }
-        if (!preg_match(self::KEY_PATTERN, $key)) {
+
+        // 判定放宽的原因：媒体已迁到独立存储，主站 nginx 对整个 /storage/ location 直接 return 403。
+        // 只按字段名白名单签名时，后台 / 历史数据里字段名不在白名单的裸 /storage/ 值会原样吐给
+        // 浏览器，必然 403（线上已见 /storage/home_character/...webp 与 /storage/chat_gifts/...jpg）。
+        // 所以改成并集：字段名命中白名单，或者值本身是本站存储路径且字段名不在黑名单里，都出签。
+        $byKey  = preg_match(self::KEY_PATTERN, $key) === 1;
+        $byPath = !$byKey
+            && !in_array(strtolower($key), self::KEY_SKIP, true)
+            && Media::isStoragePath($node);
+        if (!$byKey && !$byPath) {
             return $node;
         }
         if (!Media::isStoragePath($node)) {

@@ -47,7 +47,7 @@
     <meta name="action-cable-url" content="wss://sugus.ai/cable">
     <script src="./_shared/jquery-3.6.0.min.js"></script>
     <script src="./js/ui-dialog.js?v=20260927a"></script>
-    <script src="./js/chat.js?v=20261127eu8"></script>
+    <script src="./js/chat.js?v=20261127eu9"></script>
 	<script src="./js/chat-gift.js?v=20261127gift4"></script>
     
 
@@ -406,9 +406,10 @@ a.chat-obj.active{background:#3a2b30!important;border:1px solid #e75275!importan
   .fy-photo-arrow{margin-left:auto;color:#8a8285;font-size:18px;line-height:1}
 </style>
 <!-- 首帧避免显示缓存里的旧角色名：先隐藏，等 personaProfile 校准后再显示
-     兜底 12s（原 6s 太短：CDN 慢时 personaProfile 8s 才回来，遮罩先摘就会露出静态默认角色 Priya） -->
+     兜底 2.5s：scrub() 已把疑似缓存的旧角色名/头像清成占位图，遮罩不必等到 personaProfile
+     回来（实测慢网 8s+），否则右侧人设区整块空白到 12s 才出现；2.5s 后先露占位/真图，名字由接口校准 -->
 <style id="fyAwaitNameCss">html.fy-await-name #chat-name,html.fy-await-name #name,html.fy-await-name #chat-img,html.fy-await-name #chat-img-mobile,html.fy-await-name #pfp-carousel,html.fy-await-name #infomation{visibility:hidden}</style>
-<script id="fyAwaitNameJs">(function(){try{var d=document;d.documentElement.className+=" fy-await-name";var ph="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23241c1f'/%3E%3Ccircle cx='50' cy='37' r='16' fill='%234a3d42'/%3E%3Cpath d='M20 100c3-21 15-31 30-31s27 10 30 31z' fill='%234a3d42'/%3E%3C/svg%3E";var scrub=function(){try{var h=d.getElementById("chat-name");if(!h)return;var t=(h.textContent||"").trim();if(t&&t!=="Priya")return;h.innerHTML="";["name","infomation","occupation","hobbies","relationship","age","ethnicity","body"].forEach(function(id){var el=d.getElementById(id);if(el)el.innerHTML="";});["chat-img","chat-img-mobile"].forEach(function(id){var im=d.getElementById(id);if(im)im.setAttribute("src",ph);});var car=d.querySelector(".carousel");if(car)car.innerHTML="<div class='carousel-item active'><img src='"+ph+"' class='w-full object-top object-cover h-[483px]'></div>";}catch(e){}};if(d.readyState==="loading")d.addEventListener("DOMContentLoaded",scrub);else scrub();setTimeout(function(){d.documentElement.classList.remove("fy-await-name")},12000);}catch(e){}})();</script>
+<script id="fyAwaitNameJs">(function(){try{var d=document;d.documentElement.className+=" fy-await-name";var ph="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23241c1f'/%3E%3Ccircle cx='50' cy='37' r='16' fill='%234a3d42'/%3E%3Cpath d='M20 100c3-21 15-31 30-31s27 10 30 31z' fill='%234a3d42'/%3E%3C/svg%3E";var scrub=function(){try{var h=d.getElementById("chat-name");if(!h)return;var t=(h.textContent||"").trim();if(t&&t!=="Priya")return;h.innerHTML="";["name","infomation","occupation","hobbies","relationship","age","ethnicity","body"].forEach(function(id){var el=d.getElementById(id);if(el)el.innerHTML="";});["chat-img","chat-img-mobile"].forEach(function(id){var im=d.getElementById(id);if(im)im.setAttribute("src",ph);});var car=d.querySelector(".carousel");if(car)car.innerHTML="<div class='carousel-item active'><img src='"+ph+"' class='w-full object-top object-cover h-[483px]'></div>";}catch(e){}};if(d.readyState==="loading")d.addEventListener("DOMContentLoaded",scrub);else scrub();setTimeout(function(){d.documentElement.classList.remove("fy-await-name")},2500);}catch(e){}})();</script>
 </head>
   <body class="bg-main conversations show stimulus-reflex-disconnected" id="app" data-controller="main" data-onesignal-enabled="false" data-main-is-sidebar-opened-value="false" data-main-is-current-user-signed-in="" data-main-selected-character-id-from-generate-image="">
     
@@ -1595,4 +1596,4 @@ a.chat-obj.active{background:#3a2b30!important;border:1px solid #e75275!importan
 <script src="./js/chat-photo-cta.js?v=20261123ph1"></script>
 
 <script src="./js/chat-profile-scenario.js?v=20261127prof17"></script>
-<script src="./js/chat-pfp-loop.js?v=20261127loop8"></script>
+<script src="./js/chat-pfp-loop.js?v=20261127loop9"></script>
