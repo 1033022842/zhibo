@@ -39,8 +39,7 @@
   function injectCss() {
     if (document.getElementById(CSS_ID)) return;
     var css = ''
-      + '.fy-scenario--under-gen{margin:12px 24px 0}'
-      + '.fy-scenario{margin:14px 18px 0;padding:14px 16px;background:#1b1b1b;border:1px solid #2b2b2b;border-radius:12px}'
+      + '.fy-scenario{margin:14px 18px 0;padding:14px 16px;background:#1b1b1b;border:1px solid #2b2b2b;border-radius:12px;box-sizing:border-box;width:auto}'
       + '.fy-scenario-h{display:flex;align-items:center;gap:8px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#9a9a9a;font-weight:600}'
       + '.fy-scenario-h::before{content:"";width:6px;height:6px;border-radius:50%;background:#e75275;flex:0 0 auto}'
       + '.fy-scenario-t{margin-top:8px;font-size:13px;line-height:1.62;color:#e6e6e6;white-space:pre-wrap}'
@@ -133,22 +132,16 @@
     wrap.innerHTML = '<div class="fy-scenario-h">Scenario</div>'
       + '<div class="fy-scenario-t clamp" id="fy-scenario-t"></div>'
       + '<div class="fy-scenario-more" id="fy-scenario-more">Read more</div>';
-    // 需求：Scenario 卡片放到右栏 “Generate Image” 按钮下方（不再跟在简介后面）
-    var genLink = document.querySelector('#profile-partial-turbo a[href*="Image.html"]');
-    var genBox = genLink ? (genLink.closest('.flex-1') || genLink.parentElement) : null;
-    // 需求：Scenario 作为独立卡片放在年龄/属性胶囊之前（#age 所在容器的上一级）
-    var ageEl = document.querySelector('#profile-partial-turbo #age') || document.getElementById('age');
-    var ageHolder = ageEl ? (ageEl.closest('.flex-wrap') || ageEl.parentNode) : null;
-    if (ageHolder && ageHolder.parentNode) {
-      // 需求：Scenario 独立卡片，位置在 Age 那一段之后、Generate Image 之前
-      var after = ageHolder.nextSibling;
-      if (genBox && genBox.parentNode === ageHolder.parentNode) after = genBox;
-      ageHolder.parentNode.insertBefore(wrap, after);
-    } else if (ageEl && ageEl.parentNode) {
-      ageEl.parentNode.insertBefore(wrap, ageEl);
-    } else {
-      root.appendChild(wrap);
-    }
+    // 需求：Scenario 做成独立整宽卡片，插在「名字 / 简介 / Call Me + Generate Image」那一块
+    // 和 Age 胶囊行（.fy-profile-meta）之间，也就是 stack 的 child0 之后、胶囊之前。
+    // 注意：不能再拿 #age 当锚点 —— 那是 Physical Attributes 网格里的小标签，
+    // ageEl.closest('.flex-wrap') 为空，卡片会被塞进 .ml-2 单元格（109px 内嵌）。
+    var stack = root.querySelector('.flex-col.justify-start.items-center.gap-6') || root.querySelector('.flex-col.justify-start.items-center');
+    var chips = root.querySelector('.fy-profile-meta');
+    var anchor = chips && chips.parentNode === stack ? chips : (stack ? stack.children[1] || null : null);
+    // 极端情况：胶囊被插成 stack 第一个孩子（老版本 renderChips 顺序），改插到 child0 之后
+    if (anchor && stack && anchor === stack.children[0]) anchor = stack.children[1] || null;
+    if (stack) stack.insertBefore(wrap, anchor); else root.appendChild(wrap);
     var body = wrap.querySelector('#fy-scenario-t');
     body.textContent = text;
     var more = wrap.querySelector('#fy-scenario-more');
