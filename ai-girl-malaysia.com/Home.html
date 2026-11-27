@@ -31,7 +31,7 @@
 		<script src="./js/shell-new.js?v=20261126bal1"></script>
 		<script src="./js/pending-order.js?v=20261018b"></script>
 		<script src="./js/event.js"></script>
-		<script src="./js/series-dialog.js?v=20261125free2"></script>
+		<script src="./js/series-dialog.js?v=20261127blur1"></script>
 
 		<title>Sugus.ai: AI Girlfriend App | Chat, Voice, Images & Live Streams</title>
 		<meta name="description" content="Your dream companion awaits! Create your own AI girlfriend or connect instantly with realistic AI characters. Chat, voice calls, image generation, live streams and more — all private, secure and discreet.">
@@ -98,6 +98,18 @@
 			.c-sec-head{display:flex;align-items:center;margin-bottom:18px;padding:0 28px}
 			.c-sec-title{margin:0;font-size:22px;font-weight:600;line-height:24px;color:#fff}
 			.c-sec-title em{font-style:normal;color:var(--h-primary)}
+			/* 标题即入口：Explore Featured Characters → 全量列表页；Watch Shorts → 短剧列表页 */
+			.c-sec-link{display:inline-flex;align-items:center;text-decoration:none;color:inherit;border-radius:8px}
+			.c-sec-link:hover,.c-sec-link:visited,.c-sec-link:active{color:inherit;text-decoration:none}
+			.c-sec-link:focus-visible{outline:2px solid var(--h-primary);outline-offset:4px}
+			.c-sec-more{margin-left:auto;margin-right:12px;height:34px;padding:0 16px;display:inline-flex;align-items:center;gap:6px;
+				border-radius:9999px;border:1px solid #2f2f2f;background:#1a1a1a;color:var(--h-grey2);
+				font-size:13px;font-weight:500;line-height:1;text-decoration:none;white-space:nowrap;
+				transition:color .2s ease,border-color .2s ease}
+			.c-sec-more:hover{color:#fff;border-color:#E75275}
+			.c-sec-more svg{width:14px;height:14px;display:block}
+			a.c-arrow{text-decoration:none}
+			@media (max-width:768px){.c-sec-more{display:none}}
 			.c-filters{display:flex;align-items:center;gap:12px;padding:0 28px}
 			/* 搜索：默认收成图标，点击/聚焦向左展开（参考站：40→323px，transition width .5s cubic-bezier(.4,0,.2,1)） */
 			.c-search{position:relative;display:flex;align-items:center;gap:8px;height:40px;width:40px;min-width:40px;padding:0;
@@ -722,10 +734,15 @@
 					<!-- 第一个列表：Explore Featured Characters（两排） -->
 					<section class="c-featured" id="featured">
 						<div class="c-sec-head">
-							<h1 class="c-sec-title"><em>Explore</em> Featured Characters</h1>
-							<button class="c-arrow c-title-arrow" type="button" data-scroll="next" aria-label="Scroll right">
+							<a class="c-sec-link" href="./FeaturedCharacters.html" data-turbo="false">
+								<h1 class="c-sec-title"><em>Explore</em> Featured Characters</h1>
+							</a>
+							<a class="c-sec-more" href="./FeaturedCharacters.html" data-turbo="false">See all
+								<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+							</a>
+							<a class="c-arrow c-title-arrow" href="./FeaturedCharacters.html" data-turbo="false" data-scroll="next" aria-label="See all featured characters">
 								<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
-							</button>
+							</a>
 						</div>
 						<div class="c-filters">
 							<label class="c-search" id="searchBox">
@@ -765,10 +782,12 @@
 					<!-- 短剧栏：Watch Shorts（数据 /api/live/shorts，点击弹出剧集播放） -->
 					<section class="c-shelf" id="shortsShelf" style="display:none">
 						<div class="c-shelf-head">
-							<h2 class="c-shelf-title"><em>Watch</em> Shorts</h2>
-							<button class="c-arrow c-title-arrow" type="button" data-scroll="next" aria-label="Scroll right">
+							<a class="c-sec-link" href="./shorts.html" data-turbo="false">
+								<h2 class="c-shelf-title"><em>Watch</em> Shorts</h2>
+							</a>
+							<a class="c-arrow c-title-arrow" href="./shorts.html" data-turbo="false" data-scroll="next" aria-label="Watch Shorts">
 								<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
-							</button>
+							</a>
 						</div>
 						<div class="c-row-wrap">
 							<div class="c-row" data-row>

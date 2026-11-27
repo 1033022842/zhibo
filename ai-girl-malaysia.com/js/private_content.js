@@ -194,7 +194,7 @@
         var unlocked = Number(item.unlocked || 0) === 1
         // 未解锁时封面是模糊的 teaser，解锁后展示原图；会员去模糊由平台开关控制
         var posterClass = 'w-full h-full object-cover object-top pointer-events-none' +
-            ((unlocked || vipUnblur()) ? '' : ' scale-110 blur-[7px]')
+            ((unlocked || vipUnblur()) ? '' : ' scale-105 blur-[3px]')
 
         return '<div id="private-content-card-' + esc(item.id) + '" data-private-card="' + esc(item.id) + '" class="relative w-full aspect-[9/16] rounded-2xl overflow-hidden bg-[#14171B] group ">' +
             '<div id="content_pack_' + esc(item.id) + '" class="absolute inset-0">' +

@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+    <link rel="preconnect" href="https://media.sugus.ai" crossorigin>
+    <link rel="dns-prefetch" href="https://media.sugus.ai">
+		<link rel="icon" type="image/png" href="./sugus-favicon-v3.png">
+		<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon-v3.png">
+		<meta name="apple-mobile-web-app-title" content="Sugus.ai">
+		<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+		<style type="text/css">
+			@media only screen and (max-width: 768px) {
+              /* mobile: hide pc sidebar */
+              .pc-nav{
+               display: none;
+               }
+            }
+            .login-pf{display:none;}
+            #user-login{display:none;}
+		</style>
+
+		<meta name="viewport" content="width=device-width,initial-scale=1, maximum-scale=1">
+
+		<link rel="stylesheet" href="./assets/fy.css?v=20261112promo1" data-turbo-track="reload">
+		<link rel="stylesheet" href="./_shared/application-bbcb6fded782c5612ce9f0dcaa925c2d80f6d0340a2aa81d0ceb72c1c52c8d5e.css" data-turbo-track="reload">
+		<script src="./_shared/application-347da9786350aca1e10ed8a86c72e8e5c2543b3b33ef23b6a298801855e0d811.js" data-turbo-track="reload" defer="defer"></script>
+		<script src="./_shared/alpine-ace55a5c3e128495b8997ce3059c8ff551594c2a047a2d2dc9d8bbf6df9d1139.js" data-turbo-track="reload" defer="defer"></script>
+
+		<script src="./_shared/jquery-3.6.0.min.js"></script>
+		<script src="./assets/layer/3.1.1/layer.js"></script>
+		<script src="./js/main.js?v=20261123login2"></script>
+		<script src="./js/shell-new.js?v=20261126bal1"></script>
+		<script src="./js/pending-order.js?v=20261018b"></script>
+		<script src="./js/event.js"></script>
+		<script src="./js/series-dialog.js?v=20261127blur1"></script>
+
+		<title>Featured Characters | Sugus.ai</title>
+		<meta name="description" content="Browse every Featured Character on Sugus.ai — AI girls, anime companions and AI guys. Filter by category and personality, then start a private chat in one tap.">
+
+		<style>
+			/* ================= 首页样式：与参考站 sugus.ai 实测值一致 ================= */
+			:root{
+				--h-primary:#f97187;          /* --primary-color */
+				--h-cta:#f53b70;              /* hero CTA / badge */
+				--h-accent:#ee5876;           /* header 主按钮 */
+				--h-page:#0d0a0f;             /* body 背景 */
+				--h-nav:#131313;              /* header / 侧边栏 */
+				--h-card:#120d16;             /* 卡片底色 */
+				--h-line:#282828;             /* FAQ / 长文边框 */
+				--h-zinc900:#18181b;          /* FAQ 底色 */
+				--h-grey:#a4a4a4;             /* 次要文字 */
+				--h-grey2:#aeaeae;            /* 卡片简介 */
+				--h-grey3:#a1a1a1;            /* FAQ 答案 */
+				--h-age:#cbb6bf;              /* 卡片年龄 */
+			}
+			body.home{background-color:var(--h-page)}
+			.c-home{display:flex;flex-direction:column;gap:20px;padding:24px 0;
+				font-family:Poppins,-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+				color:#fff}
+			.c-home *{box-sizing:border-box}
+
+			/* ---------- Hero：全宽 560px、无圆角、整图铺满 ---------- */
+			/* Hero：满内容列宽（左右比下方卡片各宽 28px）；桌面端用负 margin 让标题/搜索/标签压在图上 */
+			.c-hero-wrap{width:100%;max-width:1336px;margin:28px auto 0;padding:0}
+			.c-hero{position:relative;height:190px;overflow:hidden;background:var(--h-page);touch-action:pan-y;-webkit-user-select:none;user-select:none}
+			.c-hero-slide{position:absolute;inset:0;display:block;opacity:0;transition:opacity .5s ease;pointer-events:none}
+			.c-hero-slide.active{opacity:1;pointer-events:auto}
+			.c-hero-slide[data-link]{cursor:pointer}
+			/* 底部暗色遮罩：压图区（下 144px）之上要放白色标题/chips，
+			   参考站靠 banner 图自身的暗部，我们的竖版人像裁切后此处偏亮，故补一层渐入页面底色的遮罩保证可读 */
+			.c-hero::after{content:'';position:absolute;left:0;right:0;bottom:0;height:240px;z-index:2;pointer-events:none;
+				background:linear-gradient(to top,rgba(13,10,15,.96) 0%,rgba(13,10,15,.72) 38%,rgba(13,10,15,0) 100%)}
+			.c-hero-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+			.c-hero-nav{position:absolute;top:0;bottom:0;z-index:4;width:50px;display:flex;align-items:center;justify-content:center;
+				border:none;background:transparent;color:#fff;opacity:.9;cursor:pointer}
+			.c-hero-nav:hover{opacity:1}
+			.c-hero-nav.prev{left:0}
+			.c-hero-nav.next{right:0}
+			.c-hero-dots{position:absolute;left:50%;bottom:160px;transform:translateX(-50%);z-index:4;display:flex;gap:6px}
+			.c-hero-dot{width:24px;height:24px;padding:0;border:none;background:transparent;cursor:pointer;
+				display:flex;align-items:center;justify-content:center}
+			.c-hero-dot i{display:block;width:15px;height:4px;border-radius:2px;background:rgba(255,255,255,.3)}
+			.c-hero-dot.active i{background:#fff}
+			/* 桌面端：Hero 560px，下方区块上提（-102px margin + 20px flex gap = 82px），
+			   标题/搜索/chips 仍压在轮播图底部的暗色压图带上（与参考站一致），
+			   但卡片行整体落到图下 12px，不再盖住轮播图画面 */
+			@media (min-width:769px){
+				.c-hero-wrap{margin-top:-24px;margin-bottom:-102px}
+				.c-hero{height:560px}
+				/* 登录用户有观看历史时，「Continue watching」货架顶到轮播图下沿：
+				   标题仍压在图上（沿用 Hero 底部暗色压图带），卡片整体落到图外，
+				   不再遮住轮播图。JS 在货架真正显示时给 .c-hero-wrap 加 .has-continue */
+				.c-hero-wrap.has-continue{margin-bottom:-62px}
+			}
+
+			/* ---------- Explore Featured Characters ---------- */
+			/* 下方区块需压在 Hero 之上 */
+			.c-featured{position:relative;z-index:10;width:100%;max-width:1336px;margin:0 auto;padding-bottom:14px}
+			.c-sec-head{display:flex;align-items:center;margin-bottom:18px;padding:0 28px}
+			.c-sec-title{margin:0;font-size:22px;font-weight:600;line-height:24px;color:#fff}
+			.c-sec-title em{font-style:normal;color:var(--h-primary)}
+			/* 标题即入口：Explore Featured Characters → 全量列表页；Watch Shorts → 短剧列表页 */
+			.c-sec-link{display:inline-flex;align-items:center;text-decoration:none;color:inherit;border-radius:8px}
+			.c-sec-link:hover,.c-sec-link:visited,.c-sec-link:active{color:inherit;text-decoration:none}
+			.c-sec-link:focus-visible{outline:2px solid var(--h-primary);outline-offset:4px}
+			.c-sec-more{margin-left:auto;margin-right:12px;height:34px;padding:0 16px;display:inline-flex;align-items:center;gap:6px;
+				border-radius:9999px;border:1px solid #2f2f2f;background:#1a1a1a;color:var(--h-grey2);
+				font-size:13px;font-weight:500;line-height:1;text-decoration:none;white-space:nowrap;
+				transition:color .2s ease,border-color .2s ease}
+			.c-sec-more:hover{color:#fff;border-color:#E75275}
+			.c-sec-more svg{width:14px;height:14px;display:block}
+			a.c-arrow{text-decoration:none}
+			@media (max-width:768px){.c-sec-more{display:none}}
+			.c-filters{display:flex;align-items:center;gap:12px;padding:0 28px}
+			/* 搜索：默认收成图标，点击/聚焦向左展开（参考站：40→323px，transition width .5s cubic-bezier(.4,0,.2,1)） */
+			.c-search{position:relative;display:flex;align-items:center;gap:8px;height:40px;width:40px;min-width:40px;padding:0;
+				justify-content:center;border-radius:9999px;background:#252525;cursor:pointer;flex:0 0 auto;
+				transition:width .5s cubic-bezier(.4,0,.2,1),padding .5s cubic-bezier(.4,0,.2,1)}
+			.c-search svg{width:20px;height:20px;flex-shrink:0;color:#fff}
+			.c-search input{display:none;flex:1;min-width:0;width:100%;height:36px;padding:8px 0;background:transparent;
+				border:none;outline:none;box-shadow:none;color:#fff;font-size:14px;line-height:20px;font-family:inherit;
+				caret-color:#eb5a79}
+			.c-search input::placeholder{color:var(--h-grey)}
+			.c-search input::-webkit-search-cancel-button,
+			.c-search input::-ms-clear{display:none}
+			.c-search.expanded{width:323px;padding:0 20px;justify-content:flex-start}
+			.c-search.expanded input{display:block;padding-right:12px}
+			/* 清空按钮：有内容时出现（参考站 20x20 圆，right 10px，opacity/scale 过渡） */
+			.c-search-clear{position:absolute;right:10px;top:50%;width:20px;height:20px;padding:0;border:none;
+				border-radius:9999px;background:transparent;color:var(--h-grey);cursor:pointer;
+				display:flex;align-items:center;justify-content:center;
+				opacity:0;pointer-events:none;transform:translateY(-50%) scale(.8);
+				transition:opacity .3s ease,transform .3s ease,color .15s ease}
+			.c-search.has-value .c-search-clear{opacity:1;pointer-events:auto;transform:translateY(-50%) scale(1)}
+			.c-search-clear:hover{color:#fff}
+			.c-search-clear svg{width:14px;height:14px}
+			.c-chips-wrap{position:relative;display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+			.c-chips{display:flex;align-items:center;gap:12px;overflow-x:auto;scrollbar-width:none;min-width:0}
+			.c-chips::-webkit-scrollbar{display:none}
+			.c-chip{flex:0 0 auto;height:40px;padding:0 20px;border-radius:9999px;background:#252525;border:2px solid #282828;
+				color:#fff;font-size:15px;font-weight:500;font-family:inherit;cursor:pointer;white-space:nowrap}
+			.c-chip.active{background:linear-gradient(162.57deg,#1a1a1a 6.61%,#2a1e21 88.06%);border-color:#E75275}
+			.c-row-wrap{position:relative}
+			.c-row{display:flex;width:100%;overflow-x:auto;padding:12px 28px;cursor:grab;scroll-behavior:smooth}
+			.c-row::-webkit-scrollbar{height:0}
+			.c-row.dragging{cursor:grabbing;scroll-behavior:auto;user-select:none}
+			.c-row img{-webkit-user-drag:none;user-select:none}
+			/* 列表两侧渐隐：仅在该侧还有内容可滚时出现（参考站用 70px mask 软边） */
+			.c-row.fade-right,.c-chips.fade-right{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 70px),transparent 100%);
+				mask-image:linear-gradient(to right,#000 calc(100% - 70px),transparent 100%)}
+			.c-row.fade-left,.c-chips.fade-left{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 70px);
+				mask-image:linear-gradient(to right,transparent 0,#000 70px)}
+			.c-row.fade-left.fade-right,.c-chips.fade-left.fade-right{
+				-webkit-mask-image:linear-gradient(to right,transparent 0,#000 70px,#000 calc(100% - 70px),transparent 100%);
+				mask-image:linear-gradient(to right,transparent 0,#000 70px,#000 calc(100% - 70px),transparent 100%)}
+			/* 顶栏分类栏（参考版 #head-btn-group，高亮规则在 assets/fy.css?v=20261112promo1 统一维护） */
+
+			/* 滚动箭头：标题行 / chips 行 / 卡片行 */
+			.c-arrow{width:24px;height:24px;padding:0;border:none;background:transparent;color:var(--h-grey);cursor:pointer;
+				display:flex;align-items:center;justify-content:center;flex-shrink:0}
+			.c-arrow:hover{color:#fff}
+			.c-arrow.is-disabled{opacity:.3;cursor:default}
+			.c-arrow.is-disabled:hover{color:var(--h-grey)}
+			.c-title-arrow{margin-left:8px}
+			.c-row-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:8;width:36px;height:36px;padding:0;
+				border-radius:9999px;border:1px solid rgba(255,255,255,.18);background:rgba(11,7,13,.72);
+				backdrop-filter:blur(6px);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;
+				opacity:0;transition:opacity .2s ease}
+			.c-row-wrap:hover .c-row-arrow{opacity:1}
+			.c-row-arrow.left{left:8px}
+			.c-row-arrow.right{right:8px}
+			.c-row-arrow.is-disabled{opacity:0!important;pointer-events:none}
+			/* 第一个列表：两排（参考站 grid-auto-flow:column + grid-template-rows: 300px 300px） */
+			.c-row-grid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,300px);gap:16px;margin:0;padding:0;list-style:none}
+			.c-card,.c-feature-entry{position:relative;display:flex;flex-direction:column;width:180px;height:300px;aspect-ratio:3/5;
+				overflow:hidden;border-radius:18px;background:var(--h-card);border:1px solid rgba(255,255,255,.07);
+				text-decoration:none;
+				transition:transform .22s cubic-bezier(0,0,.2,1)}
+			.c-card:hover,.c-feature-entry:hover{transform:scale(1.05);z-index:6}
+			.c-feature-entry{--feature-light:#b8adff;--feature-glow:rgba(123,93,245,.38);--feature-ink:#251942;
+				align-items:center;justify-content:flex-end;gap:10px;padding:16px;text-align:center;color:#fff;
+				border-color:var(--feature-light);
+				background:radial-gradient(ellipse at 50% 25%,var(--feature-glow),transparent 66%),linear-gradient(160deg,var(--feature-ink),#120d16 78%)}
+			.c-feature-entry--unlock{--feature-light:#ff9db6;--feature-glow:rgba(245,59,112,.35);--feature-ink:#41192c}
+			/* 入口卡＝图片缩略图（与 candy 一致）：真实照片 + 暗角 + 图标/文字浮在上面 */
+			.c-feature-cover{position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover;object-position:center 22%;display:block}
+			.c-feature-scrim{position:absolute;inset:0;z-index:1;
+				background:linear-gradient(to top,rgba(9,6,12,.93) 0%,rgba(9,6,12,.72) 30%,rgba(9,6,12,.18) 58%,rgba(9,6,12,0) 82%)}
+			.c-feature-entry > *{position:relative;z-index:2}
+			.c-feature-entry:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+			.c-feature-entry-cta{display:block;width:100%;padding:8px 4px;border-radius:9999px;
+				background:var(--feature-light);color:#1b1024;font-size:13px;font-weight:700;line-height:1.2}
+			.c-card .cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block}
+			/* 悬停预览视频：默认透明，桌面端加载就绪后淡入 */
+			.c-card .c-card-prev{position:absolute;inset:0;z-index:1;display:block;width:100%;height:100%;object-fit:cover;object-position:center;opacity:0;transition:opacity .3s ease;pointer-events:none;background:transparent}
+			.c-card.is-prev-on .c-card-prev{opacity:1}
+			/* 卡片动态图：静态封面先显示，hover/聚焦时才注入 loop_url 并淡入（触屏设备不自动播） */
+			.c-card .c-card-loop{position:absolute;inset:0;z-index:1;display:block;width:100%;height:100%;object-fit:cover;object-position:center;opacity:0;transition:opacity .25s ease;pointer-events:none;background:transparent}
+			.c-card .c-card-loop.is-on,.c-card.is-on .c-card-loop{opacity:1}
+			@media (hover:none){.c-card .c-card-loop{display:none}}
+			.c-card-scrim{z-index:2;position:absolute;left:0;right:0;bottom:0;height:48%;
+				background:linear-gradient(to top,rgba(8,6,10,.78),rgba(8,6,10,.3) 55%,transparent)}
+			.c-card-badge{position:absolute;left:0;top:0;z-index:20;display:flex;align-items:center;gap:5px;
+				border-radius:0 0 12px 0;background:var(--h-cta);padding:5px 9px 5px 8px;
+				font-size:11px;font-weight:700;line-height:15px;letter-spacing:.02em;color:#fff}
+			.c-card-badge svg{height:14px;width:auto}
+			.c-card-top{position:absolute;right:9px;top:9px;z-index:20;display:flex;flex-direction:column;align-items:flex-end;gap:7px}
+			.c-card-glyph{display:flex;align-items:center;justify-content:center;width:29px;min-width:29px;height:29px;
+				border-radius:9999px;border:1px solid rgba(255,255,255,.3);background:rgba(11,7,13,.75);
+				backdrop-filter:blur(6px);overflow:hidden;
+				transition:width .3s ease-out,padding .3s ease-out}
+			.c-card-glyph svg{flex-shrink:0;width:14px;height:14px}
+			.c-card-glyph span{max-width:0;overflow:hidden;opacity:0;white-space:nowrap;font-size:10.5px;font-weight:700;
+				letter-spacing:.03em;color:#fff;transition:max-width .3s ease-out,opacity .3s ease-out,margin .3s ease-out}
+			.c-card:hover .c-card-glyph{width:auto;padding:0 8px}
+			.c-card:hover .c-card-glyph span{max-width:130px;opacity:1;margin-left:6px}
+			.c-card-info{position:relative;z-index:20;margin-top:auto;min-width:0;padding:12px}
+			.c-card-name{display:flex;align-items:baseline;gap:5px;min-width:0}
+			.c-card-name b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+				font-size:18px;font-weight:700;line-height:24px;color:#fff}
+			.c-card-name i{flex-shrink:0;font-style:normal;font-size:15px;font-weight:700;line-height:24px;color:var(--h-age)}
+			/* 参考站 180px 卡片为 compact 变体：只显示角色名 + 年龄，简介不渲染 */
+			.c-card-desc{display:none;margin:3px 0 0;font-size:12.5px;font-weight:500;line-height:17px;color:var(--h-grey2);
+				-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+			.c-empty{padding:60px 28px;text-align:center;color:var(--h-grey);font-size:14px}
+			.c-skeleton{width:180px;height:300px;border-radius:18px;background:var(--h-card);border:1px solid rgba(255,255,255,.05);
+				animation:cPulse 1.4s ease-in-out infinite}
+			@keyframes cPulse{0%,100%{opacity:.5}50%{opacity:1}}
+
+			/* ---------- 下方板块（参考站：单排、卡片 190×271、7/10） ---------- */
+			.c-shelf{position:relative;z-index:10;width:100%;max-width:1336px;margin:0 auto}
+			.c-shelf-head{display:flex;align-items:center;margin-bottom:18px;padding:0 28px}
+			.c-shelf-title{margin:0;font-size:20px;font-weight:600;line-height:24px;color:#fff}
+			.c-shelf-title em{font-style:normal;color:var(--h-primary)}
+			.c-row-grid-short{grid-template-rows:auto}
+
+			/* ---------- Watch Shorts 短剧卡：NEW 角标 / 起售价 / 集数 ---------- */
+			.c-s-top{position:absolute;right:8px;top:8px;z-index:20;display:flex;gap:4px;pointer-events:none}
+			.c-s-new{padding:2.5px 7px;border-radius:6px;background:var(--h-cta);font-size:10px;font-weight:700;
+				letter-spacing:.03em;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.45)}
+			.c-s-meta{display:flex;align-items:center;gap:6px;margin-top:2px}
+			.c-s-eps{font-size:11px;color:var(--h-grey2)}
+			.c-s-lock{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--h-grey2)}
+			.c-s-lock svg{width:11px;height:11px;fill:currentColor}
+			.c-card-short{width:190px;height:271px;aspect-ratio:7/10;background:#131313}
+
+			/* ---------- 列表末位「View All」卡片 ---------- */
+			.c-viewall{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+				width:180px;height:300px;padding:16px;border-radius:18px;
+				border:1px dashed rgba(255,255,255,.22);background:rgba(255,255,255,.04);
+				text-decoration:none;transition:transform .22s cubic-bezier(0,0,.2,1),background .2s ease,border-color .2s ease}
+			.c-viewall:hover{transform:scale(1.05);background:rgba(231,82,117,.12);border-color:#E75275;z-index:6}
+			.c-viewall i{display:flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:9999px;
+				background:rgba(231,82,117,.16);color:#E75275;font-style:normal;transition:background .2s ease,color .2s ease}
+			.c-viewall:hover i{background:#E75275;color:#fff}
+			.c-viewall svg{width:22px;height:22px}
+			.c-viewall b{font-size:15px;font-weight:700;line-height:20px;color:#fff;text-align:center}
+			.c-viewall-short{width:190px;height:271px}
+			.c-viewall-tall{width:190px;height:auto;aspect-ratio:9/16}
+
+			/* ---------- Private Content 卡片：样式对齐参考页 siren.html
+			   栏目布局（横向单排）不变，只统一卡片本身的观感：模糊封面 + 头像/昵称 + New 角标
+			   + 播放按钮与视频/图片数 + 代币价与星级 + 两行简介 + Unlock/Watch 按钮 ---------- */
+			.pc-item{width:190px;list-style:none}
+			.pc-card{position:relative;width:100%;aspect-ratio:9/16;border-radius:16px;overflow:hidden;
+				background:#14171B;cursor:pointer}
+			.pc-media{position:absolute;inset:0;border-radius:16px;overflow:hidden}
+			.pc-media img{width:100%;height:100%;object-fit:cover;object-position:top;display:block;
+				pointer-events:none;transform:scale(1.1);filter:blur(7px)}
+			.pc-media img.pc-clear{transform:none;filter:none}
+			.pc-veil-b{position:absolute;left:0;right:0;bottom:0;height:62%;pointer-events:none;
+				background:linear-gradient(to top,rgba(5,6,8,.95),rgba(5,6,8,.55),transparent)}
+			.pc-veil-t{position:absolute;left:0;right:0;top:0;height:64px;pointer-events:none;
+				background:linear-gradient(to bottom,rgba(0,0,0,.55),transparent)}
+			.pc-peek{position:absolute;left:0;right:0;top:0;bottom:44%;z-index:10;display:block}
+			.pc-center{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);z-index:20;
+				width:max-content;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+			.pc-play{width:48px;height:48px;border-radius:9999px;background:rgba(0,0,0,.45);
+				border:1px solid rgba(255,255,255,.5);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+				display:flex;align-items:center;justify-content:center;transition:transform .3s ease}
+			.pc-card:hover .pc-play{transform:scale(1.1)}
+			.pc-play svg{width:20px;height:20px;transform:translateX(-1px);fill:#fff}
+			.pc-badges{display:flex;flex-direction:column;align-items:center;gap:4px}
+			.pc-pill{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:6px;
+				background:rgba(0,0,0,.6);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+				color:#fff;font-size:10px;font-weight:600;line-height:1;letter-spacing:.025em;white-space:nowrap}
+			.pc-pill img{width:12px;height:12px;flex-shrink:0}
+			.pc-top{position:absolute;top:12px;left:12px;right:12px;z-index:20;display:flex;align-items:center;
+				justify-content:space-between;gap:8px;pointer-events:none}
+			.pc-top-left{display:flex;align-items:center;gap:8px;min-width:0}
+			.pc-avatar{width:28px;height:28px;object-fit:cover;object-position:top;border-radius:9999px;
+				box-shadow:0 0 0 1px rgba(255,255,255,.4);flex-shrink:0}
+			.pc-name{color:#fff;font-size:14px;font-weight:600;line-height:1.25;overflow:hidden;
+				text-overflow:ellipsis;white-space:nowrap;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}
+			.pc-new{height:24px;padding:0 10px;background:#f51e1c;border-radius:9999px;display:inline-flex;
+				align-items:center;flex-shrink:0}
+			.pc-new span{color:#fff;font-size:10px;font-weight:600;line-height:1}
+			.pc-bottom{position:absolute;bottom:0;left:0;right:0;z-index:20;padding:10px;
+				display:flex;flex-direction:column;gap:4px}
+			.pc-meta{display:flex;align-items:center;justify-content:space-between;gap:8px}
+			.pc-price{display:flex;align-items:center;gap:8px}
+			.pc-price span{display:inline-flex;align-items:center;gap:6px}
+			.pc-price img{width:16px;height:16px;flex-shrink:0}
+			.pc-price b{color:#ffac0b;font-size:13px;font-weight:600}
+			.pc-star{display:inline-flex;align-items:center;gap:4px;color:#fff;font-size:13px;
+				font-weight:700;flex-shrink:0}
+			.pc-star svg{width:14px;height:14px}
+			.pc-desc{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+				text-align:left;color:rgba(255,255,255,.8);font-size:11px;font-weight:500;line-height:1.25}
+			.pc-cta{display:flex;height:38px;width:100%;min-width:0;border:none;cursor:pointer;
+				align-items:center;justify-content:center;overflow:hidden;border-radius:12px;padding:0;
+				background:linear-gradient(to right,#FA2A55,#FF6B9A);transition:filter .15s ease}
+			.pc-cta:hover{filter:brightness(1.1)}
+			.pc-cta.watch{background:linear-gradient(to right,#28A76B,#7EE2A8)}
+			.pc-cta span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+				font-size:12px;font-weight:600;color:#fff}
+			.pc-cta.watch span{color:#131313}
+			@media (min-width:768px){
+				.pc-play{width:52px;height:52px}
+				.pc-pill{gap:6px;padding:6px 10px;font-size:12px}
+				.pc-pill img{width:14px;height:14px}
+				.pc-new span{font-size:12px}
+				.pc-bottom{padding:12px;gap:8px}
+				.pc-price b{font-size:14px}
+				.pc-desc{font-size:13px}
+				.pc-cta{height:42px;padding:0 12px}
+				.pc-cta span{font-size:14px}
+			}
+
+			/* ---------- FAQ ---------- */
+			.c-faq{width:100%;max-width:1280px;margin:128px auto 0;padding:0 20px}
+			.c-faq h2{margin:0;text-align:center;font-size:32px;font-weight:700;line-height:40px;color:var(--h-primary)}
+			.c-faq h2 span{color:#fff}
+			.c-faq-list{display:flex;flex-direction:column;align-items:center;gap:28px;width:100%;margin-top:40px}
+			.c-faq-item{width:100%;border:1px solid var(--h-line);background:var(--h-zinc900);border-radius:10px;
+				transition:all .5s cubic-bezier(.4,0,.2,1)}
+			.c-faq-item.open{background:linear-gradient(to right,#4D1D28,#1F1F1F)}
+			.c-faq-q{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;
+				cursor:pointer;user-select:none}
+			.c-faq-q h3{margin:0;padding:20px 0;font-size:20px;font-weight:500;line-height:32px;color:#fff}
+			.c-faq-q svg{width:20px;height:20px;flex-shrink:0;color:#6a7282;transition:transform .2s}
+			.c-faq-item.open .c-faq-q svg{transform:rotate(180deg)}
+			.c-faq-a{display:none;padding:12px}
+			.c-faq-item.open .c-faq-a{display:block}
+			.c-faq-a p{margin:0;font-size:16px;font-weight:500;line-height:26px;color:var(--h-grey3)}
+			.c-faq-a p + p{margin-top:16px}
+
+			/* ---------- 长文说明 ---------- */
+			.c-prose{width:100%;max-width:1280px;margin:128px auto 32px;padding:32px;border:1px solid var(--h-line);border-radius:10px}
+			.c-prose h2{margin:0 0 12px;font-size:24px;font-weight:700;line-height:32px;color:#fff}
+			.c-prose h3{margin:24px 0 8px;font-size:18px;font-weight:600;line-height:26px;color:#fff}
+			.c-prose p{margin:0;font-size:16px;font-weight:400;line-height:26px;color:var(--h-grey3)}
+			.c-prose p + p{margin-top:12px}
+
+			/* ---------- 页脚 ---------- */
+			.c-footer{margin-top:40px;width:100%;color:#fff;
+				background:linear-gradient(90deg,rgba(77,29,40,.5) 0%,#1f1f1f 37.35%,#1f1f1f 62.65%,rgba(77,29,40,.5) 100%)}
+			.c-footer-inner{display:flex;flex-direction:column-reverse;gap:32px;max-width:1280px;margin:0 auto;padding:40px 20px}
+			.c-footer-brand{flex:1;min-width:0}
+			.c-footer-brand .logo{font-size:24px;font-weight:800;line-height:1.2;color:#fff}
+			.c-footer-brand .logo em{font-style:normal;color:var(--h-primary)}
+			.c-footer-desc{margin:16px 0 0;max-width:360px;font-size:14px;font-weight:500;line-height:22px;color:#E1E1E1}
+			.c-footer-label{margin:20px 0 8px;font-size:14px;font-weight:500;color:var(--h-grey)}
+			.c-footer-addr{margin:0;font-size:14px;font-weight:500;line-height:22px;color:#E1E1E1}
+			/* 手机端页脚链接列排两列（≥768px 由下面的媒体查询改成四列） */
+			.c-footer-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 20px;flex:1;min-width:0}
+			.c-footer h4{margin:0 0 20px;font-size:14px;font-weight:500;color:var(--h-grey)}
+			.c-footer ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:20px}
+			.c-footer li a{font-size:14px;font-weight:500;color:#fff;text-decoration:none}
+			.c-footer li a:hover{color:var(--h-primary)}
+			.c-footer-bottom{max-width:1280px;margin:0 auto;padding:18px 20px 24px;border-top:1px solid rgba(255,255,255,.1);
+				display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+				font-size:14px;font-weight:500;color:var(--h-grey)}
+			.c-footer-bottom a{color:var(--h-grey);text-decoration:underline}
+			.c-footer-badges{display:inline-flex;align-items:center;gap:10px;margin-top:20px}
+			.c-badge{display:inline-flex;border-radius:7px;overflow:hidden;opacity:.9;transition:opacity .15s ease;text-decoration:none}
+			.c-badge:hover{opacity:1}
+			.c-badge svg{display:block}
+			img.c-badge{display:block;height:24px;width:auto}
+			@media (max-width:768px){
+				.c-footer-legal{width:100%;order:3}
+			}
+
+			@media (min-width:768px){
+				.c-footer-cols{grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
+			}
+			@media (min-width:1024px){
+				.c-footer-inner{flex-direction:row;gap:86px}
+			}
+			@media (max-width:767px){
+				/* 轮播紧贴固定顶栏：main 的 mt-[105px] 是按「顶栏 64px + 旧横幅 41px」写的，
+				   现在横幅走 body padding-top，这 41px 加上 .c-home 24px 与轮播 28px 会在轮播上方
+				   露出 93px 页面底色（黑色空白），这里三项一起归零 */
+				main[class~="mt-[105px]"]{margin-top:64px}
+				.c-home{padding-top:0}
+				.c-hero-wrap{margin-top:0}
+			}
+			@media (max-width:768px){
+				.c-hero{height:200px}
+				/* 手机端轮播只有 200px 高，原来的 240px 遮罩会把整张图压暗到看不清，这里收短放淡 */
+				.c-hero::after{height:120px;background:linear-gradient(to top,rgba(13,10,15,.9) 0%,rgba(13,10,15,.45) 45%,rgba(13,10,15,0) 100%)}
+				.c-hero-nav{display:none}
+				.c-hero-dots{bottom:14px}
+				.c-sec-head{padding:0 16px}
+				.c-sec-title{font-size:19px}
+				.c-filters{padding:0 16px;gap:10px}
+				.c-search.expanded{width:180px;padding:0 16px}
+				.c-title-arrow{display:none}
+				.c-row-arrow{display:none}
+				.c-chip-arrow{display:none}
+				/* 手机端：保持两排+横滚，卡缩小到一屏可见 ~3列x2排 */
+				.c-row{padding:10px 16px}
+				.c-row-grid{grid-auto-flow:column;grid-template-rows:repeat(2,158px);gap:10px}
+				/* Private Content 卡片是 9/16 竖版（190 宽 ≈ 338 高），套上面的 2×158px 轨道会纵向溢出、
+				   两排叠在一起；这里恢复横向单排，行高由卡片自己撑开 */
+				#privateGrid{grid-template-rows:auto}
+				/* Continue watching 的卡片同样是 190×271（7/10），塞进 2×158px 轨道会上下叠住；
+				   手机端把卡片收窄到 96×137 并恢复单排，行高交给卡片自己撑开 */
+				#continueGrid{grid-template-rows:auto}
+				#continueGrid .wh-card{width:96px!important}
+				#continueGrid .wh-card>div{border-radius:10px!important}
+				.c-card,.c-feature-entry{width:96px;height:158px;border-radius:10px}
+				.c-feature-entry{gap:6px;padding:8px}
+				.c-feature-entry-cta{font-size:11px;padding:5px 3px}
+				.c-card .c-card-prev{display:none}
+				.c-skeleton{width:96px;height:158px;border-radius:10px}
+				.c-card-short{width:96px;height:137px;border-radius:10px}
+				.c-viewall{width:96px;height:158px;padding:8px;border-radius:10px;gap:6px}
+				.c-viewall i{width:28px;height:28px}
+				.c-viewall svg{width:14px;height:14px}
+				.c-viewall b{font-size:11px;line-height:14px}
+				.c-viewall-short{width:96px;height:137px}
+				.c-viewall-tall{width:190px;height:auto;aspect-ratio:9/16}
+				.c-shelf-head{padding:0 16px}
+				.c-shelf-title{font-size:17px}
+				.c-card-info{padding:7px 8px}
+				.c-card-name b{font-size:11.5px;line-height:15px}
+				.c-card-name i{font-size:11.5px;line-height:15px}
+				.c-card-desc{display:none}
+				.c-card-badge{padding:3px 7px;font-size:9px}
+				.c-card-glyph{width:22px;min-width:22px;height:22px}
+				.c-card-glyph svg{width:11px;height:11px}
+				.c-faq{margin-top:64px}
+				.c-faq h2{font-size:24px;line-height:32px}
+				.c-faq-item{border-radius:10px}
+				.c-faq-q h3{font-size:16px;line-height:26px;padding:16px 0}
+				.c-faq-a p{font-size:14px;line-height:24px}
+				.c-prose{margin-top:64px;padding:20px}
+				.c-prose h2{font-size:19px;line-height:28px}
+				.c-prose p{font-size:14px;line-height:24px}
+				.c-footer-inner{padding:28px 16px}
+				.c-footer-bottom{padding:16px 16px 22px}
+			}
+
+			/* 手机/平板：底部固定导航条(70px, lg:hidden)会盖住页脚最后一行，补足下内边距 */
+			@media (max-width:1023px){
+				.c-footer-bottom{padding-bottom:88px}
+			}
+
+			/* 移动端底部导航 Premium 项：金色渐变底 + 左右两颗小星（对齐参考页 index44） */
+			.c-nav-premium{position:relative;display:flex;align-items:center;justify-content:center;width:64px;height:48px;padding-top:2px;border-radius:10px;background:linear-gradient(to top,#5B4514 2%,rgba(91,69,20,0) 98%)}
+			.c-nav-star{position:absolute;top:1px;width:10px;height:10px}
+			.c-nav-star-l{left:8px}
+			.c-nav-star-r{right:8px;transform:scaleX(-1)}
+
+			/* ---------- 移动端：顶部「安装 App（添加到主屏幕）」提示条 ---------- */
+			.c-appdl{display:none}
+			.c-appdl-icon{flex:0 0 auto;width:34px;height:34px;border-radius:9px;display:block;object-fit:cover;background:#1f1f1f}
+			.c-appdl-txt{display:flex;flex-direction:column;justify-content:center;flex:1;min-width:0}
+			.c-appdl-txt b{font-size:13px;font-weight:700;line-height:17px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+			.c-appdl-txt span{font-size:11px;font-weight:500;line-height:15px;color:var(--h-grey);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+			.c-appdl-btn{flex:0 0 auto;height:30px;padding:0 13px;border-radius:9999px;
+				font-size:12px;font-weight:700;line-height:30px;color:#fff;
+				background:linear-gradient(268deg,#fc768a,#e65073);box-shadow:0 4px 12px rgba(231,82,117,.35)}
+			.c-appdl-x{flex:0 0 auto;width:24px;height:24px;padding:0;border:none;background:transparent;cursor:pointer;
+				display:flex;align-items:center;justify-content:center;color:#8f8f8f}
+			.c-appdl-x svg{width:14px;height:14px;display:block}
+
+			/* ---------- 「添加到主屏幕」教程弹窗 ---------- */
+			.c-dl{display:none}
+			.c-dl.open{display:block}
+			.c-dl-mask{position:fixed;inset:0;z-index:110;background:rgba(0,0,0,.6)}
+			.c-dl-panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:111;box-sizing:border-box;
+				width:calc(100vw - 32px);max-width:400px;padding:22px 18px 20px;border-radius:12px;
+				border:1px solid rgba(255,255,255,.08);background:linear-gradient(163deg,#1A1A1A 6.61%,#2A1E21 88.06%);
+				font-family:Poppins,-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+			.c-dl-panel h2{margin:0 0 6px;font-size:16px;font-weight:700;line-height:22px;color:#fff;text-align:center}
+			.c-dl-sub{margin:0 0 16px;font-size:12.5px;font-weight:500;line-height:18px;color:var(--h-grey);text-align:center}
+			.c-dl-steps{margin:0;padding:14px;list-style:none;display:flex;flex-direction:column;gap:12px;background:#2E2E2E;border-radius:8px}
+			.c-dl-steps li{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;line-height:19px;color:#fff}
+			.c-dl-steps li i{flex:0 0 auto;width:20px;height:20px;border-radius:9999px;background:#E75275;color:#fff;
+				font-style:normal;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
+			.c-dl-steps li img{display:inline-block;height:15px;width:auto;vertical-align:-3px;margin:0 3px}
+			.c-dl-x{position:absolute;top:8px;right:8px;width:26px;height:26px;padding:0;border:none;background:transparent;
+				cursor:pointer;display:flex;align-items:center;justify-content:center;opacity:.75}
+			.c-dl-x:hover{opacity:1}
+			.c-dl-x img{width:16px;height:16px;display:block}
+
+			@media (max-width:768px){
+				body.home.c-appdl-on{padding-top:56px}
+				body.home.c-appdl-on .c-topbar{top:56px}
+				body.home.c-appdl-on .c-appdl{display:flex;position:fixed;left:0;right:0;top:0;z-index:45;height:56px;
+					align-items:center;gap:10px;padding:0 12px;cursor:pointer;background:#1b1b1b;
+					border-bottom:1px solid rgba(255,255,255,.12);
+					font-family:Poppins,-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+			}
+		</style>
+	<meta property="og:title" content="Featured Characters | Sugus.ai">
+<meta property="og:description" content="Browse every Featured Character on Sugus.ai — AI girls, anime companions and AI guys.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://www.sugus.ai/ai/assets/brand/share_card.png">
+    <script src="./js/ui-dialog.js?v=20260928d"></script>
+    <script src="./js/watch-dialog.js?v=20261107hevc1"></script>
+    <script src="./js/watch-history.js?v=20261104brand"></script>
+    <script src="./js/tracking.js?v=20261113cs1"></script>
+		<script src="./js/welcome-bonus.js?v=20261127wb2"></script>
+		<link rel="canonical" href="https://www.sugus.ai/FeaturedCharacters.html">
+		<style>
+			/* ================= Featured Characters 列表页：在 Home 设计系统之上叠加 ================= */
+			.fc-section{width:100%;max-width:1336px;margin:0 auto;padding-bottom:8px}
+			.fc-head{flex-wrap:wrap;gap:14px;margin-bottom:14px}
+			.fc-head .c-sec-title{font-size:26px;line-height:30px}
+			.fc-head-tools{margin-left:auto;display:flex;align-items:center;gap:10px;min-width:0}
+			.fc-search{display:flex;align-items:center;gap:10px;height:44px;padding:0 18px;border-radius:9999px;
+				background:#252525;border:2px solid #282828;color:var(--h-grey);min-width:250px;max-width:340px;
+				transition:border-color .2s ease,background .2s ease}
+			.fc-search:hover{border-color:#343434}
+			.fc-search:focus-within{border-color:#E75275;background:#1d1d1d;box-shadow:0 0 0 3px rgba(231,82,117,.16)}
+			.fc-search svg{width:18px;height:18px;flex:0 0 auto;display:block}
+			.fc-search input{display:block;width:100%;height:100%;padding:0;background:transparent;border:none;outline:none;
+				color:#fff;font-family:inherit;font-size:15px;line-height:1;-webkit-appearance:none;appearance:none}
+			.fc-search input:focus,.fc-search input:focus-visible{outline:none;box-shadow:none}
+			.fc-search input::placeholder{color:#8b8b8b}
+			.fc-search input::-webkit-search-cancel-button{display:none}
+			.fc-search-clear{flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:36px;height:36px;
+				padding:0;border-radius:9999px;background:#252525;border:2px solid #282828;color:#fff;cursor:pointer}
+			.fc-search-clear[hidden]{display:none}
+			.fc-search-clear svg{width:16px;height:16px;display:block}
+			.fc-search-clear:hover{border-color:#E75275}
+
+			.fc-filters{display:flex;align-items:center;gap:12px;padding:6px 28px 0;flex-wrap:wrap}
+			.fc-filters .c-chips{flex:1 1 auto;min-width:0}
+			.fc-filters .c-chips::-webkit-scrollbar{display:none}
+			.fc-sort-wrap{flex:0 0 auto;margin-left:auto}
+			.fc-sort{height:40px;padding:0 38px 0 18px;border-radius:9999px;border:2px solid #282828;color:#fff;
+				background:#252525 url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a4a4a4' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center;
+				background-size:14px 14px;font-family:inherit;font-size:15px;font-weight:500;cursor:pointer;
+				-webkit-appearance:none;appearance:none;outline:none}
+			.fc-sort:hover{border-color:#343434}
+			.fc-sort:focus{border-color:#E75275}
+			.fc-sort option{background:#18181b;color:#fff}
+
+			.fc-tag-row{padding:10px 28px 0;gap:10px}
+			.fc-tag-row::-webkit-scrollbar{display:none}
+			.fc-tag-row .c-chip{height:34px;padding:0 16px;font-size:13px;border-width:1px;color:var(--h-grey2)}
+			.fc-tag-row .c-chip.active{color:#fff}
+
+			.fc-meta{padding:10px 28px 0;color:var(--h-grey);font-size:13px;line-height:18px;min-height:18px}
+
+			.fc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:14px;
+				padding:14px 28px 0;margin:0;list-style:none;align-items:start}
+			.fc-grid .c-card{width:100%;height:auto;aspect-ratio:3/5}
+			.fc-grid .c-card:hover{transform:translateY(-4px) scale(1.02)}
+			.fc-grid .fc-skel{list-style:none}
+			.fc-grid .c-skeleton{width:100%;height:auto;aspect-ratio:3/5;border-radius:18px}
+
+			.fc-empty{padding:64px 28px;text-align:center;color:var(--h-grey);font-size:15px}
+			.fc-empty[hidden]{display:none}
+
+			.fc-more-wrap{display:flex;justify-content:center;padding:28px 0 12px}
+			.fc-more{height:46px;padding:0 36px;border-radius:9999px;border:2px solid #E75275;color:#fff;
+				background:linear-gradient(162.57deg,#1a1a1a 6.61%,#2a1e21 88.06%);font-family:inherit;font-size:15px;font-weight:600;
+				cursor:pointer;transition:border-color .2s ease,color .2s ease}
+			.fc-more:hover{border-color:var(--h-primary);color:var(--h-primary)}
+			.fc-more[hidden]{display:none}
+
+			@media (max-width:1024px){
+				.fc-grid{grid-template-columns:repeat(auto-fill,minmax(152px,1fr))}
+			}
+			@media (max-width:768px){
+				.fc-head{padding:0 16px;gap:10px}
+				.fc-head .c-sec-title{font-size:20px;line-height:24px}
+				.fc-head-tools{margin-left:0;width:100%}
+				.fc-search{max-width:none;min-width:0;flex:1 1 auto;height:42px;padding:0 16px}
+				.fc-filters{padding:6px 16px 0}
+				.fc-sort{height:38px;font-size:14px;padding:0 34px 0 16px}
+				.fc-tag-row{padding:10px 16px 0}
+				.fc-tag-row .c-chip{height:30px;padding:0 13px;font-size:12px}
+				.fc-meta{padding:8px 16px 0}
+				.fc-grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;padding:12px 16px 0}
+				.fc-grid .c-card{border-radius:12px}
+				.fc-empty{padding:48px 16px;font-size:14px}
+				.fc-more{height:42px;padding:0 28px;font-size:14px}
+			}
+		</style>
+	</head>
+	<body class="bg-main pages home" id="app" data-controller="main" data-onesignal-enabled="false" data-main-is-sidebar-opened-value="true" data-main-is-current-user-signed-in="" data-main-selected-character-id-from-generate-image="">
+
+		<!-- ===== 移动端：顶部「安装 App」提示条（添加到主屏幕，无需下载） ===== -->
+		<div class="c-appdl" id="cAppDl" role="button" tabindex="0" aria-label="Install Sugus AI app">
+			<img class="c-appdl-icon" src="./sugus-favicon-v3.png" alt="">
+			<div class="c-appdl-txt">
+				<b>Install Sugus AI</b>
+				<span>Add to Home Screen</span>
+			</div>
+			<span class="c-appdl-btn">Install</span>
+			<button class="c-appdl-x" id="cAppDlClose" type="button" aria-label="Close">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+			</button>
+		</div>
+
+		<!-- ===== 左侧 PC 侧边栏 - 收起态 100px ===== -->
+		<div data-main-target="mainSidebarClosedContainer" class="lg:fixed lg:pt-[63px] z-20 border-[#363636] border-r border-t lg:inset-y-0 lg:left-0 lg:w-[100px] lg:pb-5 w-[100px] fixed top-0 left-0 h-full webkit-transition-sidebar webkit-transform-sidebar" style="background: linear-gradient(0deg, #131313 0%, #131313 100%); max-height: 100vh">
+			<nav class="flex flex-col justify-between h-full">
+				<ul role="list" class="py-8 lg:py-6 flex flex-col gap-2 items-center justify-start px-6 overflow-y-auto overflow-x-auto">
+					<li class="relative w-full"><a href="./Home.html" title="Home" class="relative h-[48px] w-[52px] hover:bg-zinc-700 bg-[#303030] rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex mx-auto cursor-pointer"><svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 12 3l9 6.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg></a></li>
+					<li class="relative w-full"><a href="./index.html" title="Crowdfunding" class="relative h-[48px] w-[52px] hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex mx-auto cursor-pointer"><svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></a></li>
+					<li class="relative w-full"><a href="./Girls.html" title="Explore" class="relative h-[48px] w-[52px] hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex mx-auto cursor-pointer"><img class="w-6 h-6" src="./characters_files/explore-3a4a39d3c6126c743969aa14b3a4841763f5b600e0f77e317a32d7c30afbcc13.svg"></a></li>
+					<li class="relative w-full"><a href="./Chat.html" title="Chat" class="relative h-[48px] w-[52px] hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex mx-auto cursor-pointer"><img class="w-6 h-6" src="./Chat_files/chat-1f356f466c9023c851a3a185fd1e607229737246758457a3f49b82e17bc5d82b.svg"></a></li>
+					<li class="relative w-full"><a href="./Image.html" title="Generate Image" target="_top" class="relative h-[48px] w-[52px] hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex mx-auto cursor-pointer"><img class="w-6 h-6" src="./characters_files/generate-33f95391d5d800565b7ea9ba3f6effa0a3d0a2b2eeafdba4ccc526aef7ae3498.svg"></a></li>
+					<li class="relative w-full"><a href="./createCharacter.html" title="Create Character" class="relative h-[48px] w-[52px] hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex mx-auto cursor-pointer"><img class="w-6 h-6" src="./characters_files/magic-wand-bc43a2a37c108cc6308370c0e6fada5385fd848143063f66116694fd9aa075b7.svg"></a></li>
+					<li class="relative w-full"><a href="./charactersIndex.html" title="My AI" class="relative h-[48px] w-[52px] hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex mx-auto cursor-pointer"><img class="w-6 h-6" src="./characters_files/love-lady-760605daa886b7e49e77d5d26c1047bc0f815c005a978a5c76810db20bc355dd.svg"></a></li>
+					<li class="relative w-full"><a href="./shop.html" title="Shop" class="relative h-[48px] w-[52px] hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex mx-auto cursor-pointer"><svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></a></li>
+					<li class="relative w-full"><a href="./shorts.html" title="Shorts" class="relative h-[48px] w-[52px] hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex mx-auto cursor-pointer"><svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M10.6 9.3v5.4l4.4-2.7z"/></svg></a></li>
+					<li class="relative w-full"><a href="./posts.html" title="Posts" class="relative h-[48px] w-[52px] hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex mx-auto cursor-pointer"><svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.8" cy="9.8" r="1.5"/><path d="M4.2 18.2l4.6-4.6 3.6 3.6 2.8-2.4 4.6 3.4"/></svg></a></li>
+					<li class="relative w-full"><a href="./private_content.html" title="Private Content" class="relative h-[48px] w-[52px] hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex mx-auto cursor-pointer"><svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7.4a4 4 0 0 1 8 0V10"/></svg></a></li>
+					<li class="relative w-full"><a href="./purchasePoints.html" title="Tokens" class="relative h-[48px] w-[52px] hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex mx-auto cursor-pointer"><svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20"/><path d="M12 21 8 9l4-6 4 6z"/></svg></a></li>
+					<li class="relative w-full"><a href="./Game.html" title="Games" class="relative h-[48px] w-[52px] hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex mx-auto cursor-pointer"><svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="11" x2="10" y2="11"/><line x1="8" y1="9" x2="8" y2="13"/><line x1="15" y1="12" x2="15.01" y2="12"/><line x1="18" y1="10" x2="18.01" y2="10"/><rect x="2" y="6" width="20" height="12" rx="4"/></svg></a></li>
+				</ul>
+				<ul role="list" class="flex flex-col gap-2 pt-6 px-6 border-[#363636] border-t items-center justify-end">
+					<li class="relative w-full"><a href="mailto:support@sugusmail.ai" title="Contact Us" data-contact-us="1" class="relative h-[48px] w-[52px] hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex mx-auto cursor-pointer"><svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 7 10 6 10-6"/></svg></a></li>
+					<li class="relative w-full"><a href="./Inviter.html" title="Affiliate Program" class="relative h-[48px] w-[52px] hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex mx-auto cursor-pointer"><svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="10.7" x2="15.4" y2="6.3"/><line x1="8.6" y1="13.3" x2="15.4" y2="17.7"/></svg></a></li>
+					<li class="relative w-full"><a href="./Subscriptions.html" title="Become Premium" class="relative h-[48px] w-[52px] hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex mx-auto cursor-pointer"><img class="w-6 h-6" src="./characters_files/premium1-e465052b5a9b526cb7a071ff7f325ebdcb1a106e9add7d713e4a19b7a6b8fa52.svg"></a></li>
+				</ul>
+			</nav>
+		</div>
+
+		<!-- ===== 左侧 PC 侧边栏 - 展开态 220px ===== -->
+		<div data-main-target="mainSidebarOpenedContainer" class="lg:fixed lg:pt-[63px] z-20 border-[#363636] border-r border-t lg:inset-y-0 lg:left-0 lg:w-[220px] lg:pb-5 w-[220px] fixed top-0 left-0 h-full webkit-transition-sidebar pc-nav" style="background: linear-gradient(0deg, #131313 0%, #131313 100%); max-height: 100vh">
+			<nav class="flex flex-col justify-between h-full">
+				<ul role="list" class="py-8 lg:py-6 flex flex-col gap-2 items-center justify-start px-6 overflow-y-auto overflow-x-auto">
+					<li class="relative w-full"><a href="./Home.html" class="relative h-[40px] w-full hover:bg-zinc-700 bg-[#303030] rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex cursor-pointer"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 12 3l9 6.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg><span class="text-start text-white text-xxs font-medium leading-4">Home</span></a></li>
+					<li class="relative w-full"><a href="./index.html" class="relative h-[40px] w-full hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex cursor-pointer"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span class="text-start text-grey-medium text-xxs font-medium leading-4">Crowdfunding</span></a></li>
+					<li class="relative w-full"><a href="./Girls.html" class="relative h-[40px] w-full hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex cursor-pointer"><img class="w-4 h-4" src="./characters_files/explore-3a4a39d3c6126c743969aa14b3a4841763f5b600e0f77e317a32d7c30afbcc13.svg"><span class="text-start text-grey-medium text-xxs font-medium leading-4">Explore</span></a></li>
+					<li class="relative w-full"><a href="./Chat.html" class="relative h-[40px] w-full hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex cursor-pointer"><img class="w-4 h-4" src="./Chat_files/chat-1f356f466c9023c851a3a185fd1e607229737246758457a3f49b82e17bc5d82b.svg"><span class="text-start text-grey-medium text-xxs font-medium leading-4">Chat</span></a></li>
+					<li class="relative w-full"><a href="./Image.html" target="_top" class="relative h-[40px] w-full hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex cursor-pointer"><img class="w-4 h-4" src="./characters_files/generate-33f95391d5d800565b7ea9ba3f6effa0a3d0a2b2eeafdba4ccc526aef7ae3498.svg"><span class="text-start text-grey-medium text-xxs font-medium leading-4">Generate Image</span></a></li>
+					<li class="relative w-full"><a href="./createCharacter.html" class="relative h-[40px] w-full hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex cursor-pointer"><img class="w-4 h-4" src="./characters_files/magic-wand-bc43a2a37c108cc6308370c0e6fada5385fd848143063f66116694fd9aa075b7.svg"><span class="text-start text-grey-medium text-xxs font-medium leading-4">Create Character</span></a></li>
+					<li class="relative w-full"><a href="./charactersIndex.html" class="relative h-[40px] w-full hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex cursor-pointer"><img class="w-4 h-4" src="./characters_files/love-lady-760605daa886b7e49e77d5d26c1047bc0f815c005a978a5c76810db20bc355dd.svg"><span class="text-start text-grey-medium text-xxs font-medium leading-4">My AI</span></a></li>
+					<li class="relative w-full"><a href="./shop.html" class="relative h-[40px] w-full hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex cursor-pointer"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg><span class="text-start text-grey-medium text-xxs font-medium leading-4">Shop</span></a></li>
+					<li class="relative w-full"><a href="./shorts.html" class="relative h-[40px] w-full hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex cursor-pointer"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M10.6 9.3v5.4l4.4-2.7z"/></svg><span class="text-start text-grey-medium text-xxs font-medium leading-4">Shorts</span></a></li>
+					<li class="relative w-full"><a href="./posts.html" class="relative h-[40px] w-full hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex cursor-pointer"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.8" cy="9.8" r="1.5"/><path d="M4.2 18.2l4.6-4.6 3.6 3.6 2.8-2.4 4.6 3.4"/></svg><span class="text-start text-grey-medium text-xxs font-medium leading-4">Posts</span></a></li>
+					<li class="relative w-full"><a href="./private_content.html" class="relative h-[40px] w-full hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex cursor-pointer"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7.4a4 4 0 0 1 8 0V10"/></svg><span class="text-start text-grey-medium text-xxs font-medium leading-4">Private Content</span></a></li>
+					<li class="relative w-full"><a href="./purchasePoints.html" class="relative h-[40px] w-full hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex cursor-pointer"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20"/><path d="M12 21 8 9l4-6 4 6z"/></svg><span class="text-start text-grey-medium text-xxs font-medium leading-4">Tokens</span></a></li>
+					<li class="relative w-full"><a href="./Game.html" class="relative h-[40px] w-full hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex cursor-pointer"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="11" x2="10" y2="11"/><line x1="8" y1="9" x2="8" y2="13"/><line x1="15" y1="12" x2="15.01" y2="12"/><line x1="18" y1="10" x2="18.01" y2="10"/><rect x="2" y="6" width="20" height="12" rx="4"/></svg><span class="text-start text-grey-medium text-xxs font-medium leading-4">Games</span></a></li>
+				</ul>
+				<ul role="list" class="flex flex-col gap-2 pt-6 px-6 border-[#363636] border-t items-center justify-end">
+					<li class="relative w-full"><a href="mailto:support@sugusmail.ai" data-contact-us="1" class="relative h-[40px] w-full hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex cursor-pointer"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 7 10 6 10-6"/></svg><span class="text-start text-grey-medium text-xxs font-medium leading-4">Contact Us</span></a></li>
+					<li class="relative w-full"><a href="./Inviter.html" class="relative h-[40px] w-full hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex cursor-pointer"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="10.7" x2="15.4" y2="6.3"/><line x1="8.6" y1="13.3" x2="15.4" y2="17.7"/></svg><span class="text-start text-grey-medium text-xxs font-medium leading-4">Affiliate Program</span></a></li>
+					<li class="relative w-full"><a href="./Subscriptions.html" class="relative h-[40px] w-full hover:bg-zinc-700 rounded-[10px] border border-white border-opacity-10 justify-start px-3 items-center gap-2 flex cursor-pointer"><img class="w-4 h-4" src="./characters_files/premium1-e465052b5a9b526cb7a071ff7f325ebdcb1a106e9add7d713e4a19b7a6b8fa52.svg"><span class="text-start text-pink-default text-xxs font-medium leading-4">Become Premium</span></a></li>
+				</ul>
+			</nav>
+		</div>
+
+		<!-- ===== 移动端抽屉侧边栏 ===== -->
+		<div data-main-target="mainMobileSidebarContainer" data-action="click->main#setMobileSidebarValueToDefault" class="inset-y-0 w-[100vw] mt-[64px] z-[100] pr-[40vw] no-scroll fixed left-0 webkit-transition-sidebar webkit-transform-sidebar">
+			<nav class="flex flex-col justify-between h-full w-[240px]" style="background: linear-gradient(0deg, #131313 0%, #131313 100%)">
+				<div class="flex flex-col justify-between h-full">
+					<div class="flex flex-1 self-stretch lg:gap-x-6 bg-main user-login">
+						<div class="gap-x-2 flex px-5 py-5">
+							<div class="flex gap-x-4 lg:gap-x-6">
+								<a href="./Login.html" class="w-[90px] h-8 px-2 md:px-4 py-1.5 bg-[#E75275] rounded-lg justify-center items-center gap-2 inline-flex cursor-pointer no-underline">
+									<div class="text-white text-sm font-semibold leading-tight">Register</div>
+								</a>
+							</div>
+							<div class="flex gap-x-4 lg:gap-x-6">
+								<a href="./Login.html" class="w-[90px] h-8 px-2 md:px-4 py-1.5 border-[#E75275] border text-[#E75275] rounded-lg justify-center items-center gap-2 inline-flex cursor-pointer no-underline">
+									<div class="text-sm font-semibold leading-tight">Login</div>
+								</a>
+							</div>
+						</div>
+					</div>
+					<ul role="list" class="flex flex-col items-center justify-start px-5 bg-zinc-900 h-screen overflow-auto"><li class="relative w-full py-4 border-b border-white border-opacity-10"><a href="./Home.html" class="w-full flex justify-start items-center gap-2"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 12 3l9 6.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg><span class="text-start text-white text-xs leading-5 font-semibold">Home</span></a></li>
+<li class="relative w-full py-4 border-b border-white border-opacity-10"><a href="./index.html" class="w-full flex justify-start items-center gap-2"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span class="text-start text-grey-medium text-xs leading-5 font-semibold">Crowdfunding</span></a></li>
+<li class="relative w-full py-4 border-b border-white border-opacity-10"><a href="./Girls.html" class="w-full flex justify-start items-center gap-2"><img class="w-5 h-5" src="./characters_files/explore-3a4a39d3c6126c743969aa14b3a4841763f5b600e0f77e317a32d7c30afbcc13.svg"><span class="text-start text-grey-medium text-xs leading-5 font-semibold">Explore</span></a></li>
+<li class="relative w-full py-4 border-b border-white border-opacity-10"><a href="./Chat.html" class="w-full flex justify-start items-center gap-2"><img class="w-5 h-5" src="./Chat_files/chat-1f356f466c9023c851a3a185fd1e607229737246758457a3f49b82e17bc5d82b.svg"><span class="text-start text-grey-medium text-xs leading-5 font-semibold">Chat</span></a></li>
+<li class="relative w-full py-4 border-b border-white border-opacity-10"><a href="./Image.html" target="_top" class="w-full flex justify-start items-center gap-2"><img class="w-5 h-5" src="./characters_files/generate-33f95391d5d800565b7ea9ba3f6effa0a3d0a2b2eeafdba4ccc526aef7ae3498.svg"><span class="text-start text-grey-medium text-xs leading-5 font-semibold">Generate Image</span></a></li>
+<li class="relative w-full py-4 border-b border-white border-opacity-10"><a href="./createCharacter.html" class="w-full flex justify-start items-center gap-2"><img class="w-5 h-5" src="./characters_files/magic-wand-bc43a2a37c108cc6308370c0e6fada5385fd848143063f66116694fd9aa075b7.svg"><span class="text-start text-grey-medium text-xs leading-5 font-semibold">Create Character</span></a></li>
+<li class="relative w-full py-4 border-b border-white border-opacity-10"><a href="./charactersIndex.html" class="w-full flex justify-start items-center gap-2"><img class="w-5 h-5" src="./characters_files/love-lady-760605daa886b7e49e77d5d26c1047bc0f815c005a978a5c76810db20bc355dd.svg"><span class="text-start text-grey-medium text-xs leading-5 font-semibold">My AI</span></a></li>
+<li class="relative w-full py-4 border-b border-white border-opacity-10"><a href="./shop.html" class="w-full flex justify-start items-center gap-2"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg><span class="text-start text-grey-medium text-xs leading-5 font-semibold">Shop</span></a></li>
+<li class="relative w-full py-4 border-b border-white border-opacity-10"><a href="./shorts.html" class="w-full flex justify-start items-center gap-2"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M10.6 9.3v5.4l4.4-2.7z"/></svg><span class="text-start text-grey-medium text-xs leading-5 font-semibold">Shorts</span></a></li>
+<li class="relative w-full py-4 border-b border-white border-opacity-10"><a href="./posts.html" class="w-full flex justify-start items-center gap-2"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.8" cy="9.8" r="1.5"/><path d="M4.2 18.2l4.6-4.6 3.6 3.6 2.8-2.4 4.6 3.4"/></svg><span class="text-start text-grey-medium text-xs leading-5 font-semibold">Posts</span></a></li>
+<li class="relative w-full py-4 border-b border-white border-opacity-10"><a href="./private_content.html" class="w-full flex justify-start items-center gap-2"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7.4a4 4 0 0 1 8 0V10"/></svg><span class="text-start text-grey-medium text-xs leading-5 font-semibold">Private Content</span></a></li>
+<li class="relative w-full py-4 border-b border-white border-opacity-10"><a href="./purchasePoints.html" class="w-full flex justify-start items-center gap-2"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20"/><path d="M12 21 8 9l4-6 4 6z"/></svg><span class="text-start text-grey-medium text-xs leading-5 font-semibold">Tokens</span></a></li>
+<li class="relative w-full py-4 border-b border-white border-opacity-10"><a href="./Game.html" class="w-full flex justify-start items-center gap-2"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="11" x2="10" y2="11"/><line x1="8" y1="9" x2="8" y2="13"/><line x1="15" y1="12" x2="15.01" y2="12"/><line x1="18" y1="10" x2="18.01" y2="10"/><rect x="2" y="6" width="20" height="12" rx="4"/></svg><span class="text-start text-grey-medium text-xs leading-5 font-semibold">Games</span></a></li>
+<li class="relative w-full py-4 border-b border-white border-opacity-10"><a href="mailto:support@sugusmail.ai" data-contact-us="1" class="w-full flex justify-start items-center gap-2"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 7 10 6 10-6"/></svg><span class="text-start text-grey-medium text-xs leading-5 font-semibold">Contact Us</span></a></li>
+<li class="relative w-full py-4 border-b border-white border-opacity-10"><a href="./Inviter.html" class="w-full flex justify-start items-center gap-2"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#E75275" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="10.7" x2="15.4" y2="6.3"/><line x1="8.6" y1="13.3" x2="15.4" y2="17.7"/></svg><span class="text-start text-grey-medium text-xs leading-5 font-semibold">Affiliate Program</span></a></li>
+<li class="relative w-full py-4 border-b border-white border-opacity-10"><a href="./Subscriptions.html" class="w-full flex justify-start items-center gap-2"><img class="w-5 h-5" src="./characters_files/premium1-e465052b5a9b526cb7a071ff7f325ebdcb1a106e9add7d713e4a19b7a6b8fa52.svg"><span class="text-start text-pink-default text-xs leading-5 font-semibold">Become Premium</span></a></li></ul>
+				</div>
+			</nav>
+		</div>
+
+		<!-- ===== 顶部导航栏 ===== -->
+		<div class="bg-main fixed w-full top-0 z-40 flex h-16 shrink-0 items-center border-b border-[#363636] bg-main sm:px-4 px-2 shadow-sm sm:gap-x-2 lg:px-8 c-topbar">
+			<button id="nav-hamburger" type="button" class="py-2 sm:mr-0 md:mr-[10px] mr-0 text-gray-700 nav-hamburger">
+				<span class="sr-only">Open sidebar</span>
+				<svg class="nav-hamburger h-8 w-8 mr-1 text-white" data-action="click->main#handleMenuClick" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
+					<path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5"></path>
+				</svg>
+			</button>
+			<a href="./Home.html">
+				<img src="sugus-wordmark.png" class="h-[30px] md:h-[30px] w-auto">
+			</a>
+			<!-- Separator -->
+			<div class="h-6 w-px bg-gray-900/10 lg:hidden" aria-hidden="true"></div>
+			<!-- 分类栏（参考版 #head-btn-group：PC 内联在 logo 后，手机端顶栏下方整条深色栏、带图标） -->
+			<div id="head-btn-group" class="flex flex-grow-0 flex-shrink basis-0 absolute md:relative justify-center md:justify-start h-[42px] md:h-full w-full top-[64px] md:top-auto bg-[#212121] md:bg-transparent ml-0 md:ml-12 -mb-[2px] pl-0 left-0 md:left-auto">
+				<button type="button" data-cat="girls" class="head-btn active w-[93px] h-full justify-center items-center inline-flex mr-5 md:mr-0 border-b-4 border-transparent group">
+					<div class="flex items-center">
+						<div class="w-4 h-4 relative mr-1 transition-colors duration-300 delay-300">
+							<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none">
+								<path d="M13.1562 5.15625C13.1562 2.30856 10.8477 0 8 0C5.15231 0 2.84375 2.30856 2.84375 5.15625C2.84375 7.68334 4.66306 9.78184 7.0625 10.2233V11.75H4.71875V13.625H7.0625V16H8H8.9375V13.625H11.2812V11.75H8.9375V10.2233C11.3369 9.78184 13.1562 7.68334 13.1562 5.15625ZM8 8.4375C6.19091 8.4375 4.71875 6.96534 4.71875 5.15625C4.71875 3.34716 6.19091 1.875 8 1.875C9.80909 1.875 11.2812 3.34716 11.2812 5.15625C11.2812 6.96534 9.80909 8.4375 8 8.4375Z" fill="#FFF" class="group-hover:fill-[#F97187] transition-colors duration-300"></path>
+							</svg>
+						</div>
+						<div class="text-white text-[13px] font-semibold leading-normal">Girls</div>
+					</div>
+				</button>
+				<button type="button" data-cat="anime" class="head-btn w-[93px] h-full justify-center items-center inline-flex mr-5 md:mr-0 border-b-4 border-transparent group">
+					<div class="flex items-center">
+						<div class="w-4 h-4 relative mr-1 transition-colors duration-300 delay-300">
+							<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 18 18" fill="none">
+								<path d="M11.188 10.0603C11.188 10.0603 10.6133 12.6045 8.08961 11.8994C4.70614 10.9542 8.00663 3.51085 13.5463 5.98647C20.4381 9.06585 14.1912 18.6576 5.86198 16.0584C-1.5586 13.7427 0.928903 2.12495 9.99479 1.5" stroke-width="1.9" stroke-linecap="square" stroke="#FFFFFF" class="group-hover:stroke-[#F97187] transition-colors duration-300"></path>
+							</svg>
+						</div>
+						<div class="text-white text-[13px] font-semibold leading-normal">Anime</div>
+					</div>
+				</button>
+				<button type="button" data-cat="guys" class="head-btn w-[93px] h-full justify-center items-center inline-flex mr-5 md:mr-0 border-b-4 border-transparent group">
+					<div class="flex items-center">
+						<div class="w-4 h-4 relative mr-1 transition-colors duration-300 delay-300">
+							<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none">
+								<path d="M6.51176 14.6667C3.65643 14.6667 1.3335 12.3438 1.3335 9.48844C1.3335 6.63324 3.65643 4.3103 6.51176 4.3103C9.36696 4.3103 11.6899 6.63324 11.6899 9.48844C11.6899 12.3438 9.36696 14.6667 6.51176 14.6667ZM6.51176 6.24697C4.7243 6.24697 3.27003 7.7011 3.27003 9.48857C3.27003 11.276 4.72416 12.7303 6.51176 12.7303C8.2991 12.7303 9.7535 11.2762 9.7535 9.48857C9.75336 7.7011 8.2991 6.24697 6.51176 6.24697Z" fill="#F97187" class="group-hover:fill-[#F97187] transition-colors duration-300"></path>
+								<path d="M14.668 6.51164H12.7315V3.26991H9.48975V1.33337H14.668V6.51164Z" fill="#F97187" class="group-hover:fill-[#F97187] transition-colors duration-300"></path>
+								<path d="M13.0142 1.61597L14.3833 2.9851L10.174 7.19439L8.80487 5.82526L13.0142 1.61597Z" fill="#F97187" class="group-hover:fill-[#F97187] transition-colors duration-300"></path>
+							</svg>
+						</div>
+						<div class="text-white text-[13px] font-semibold leading-normal">Guys</div>
+					</div>
+				</button>
+			</div>
+
+			<!-- 未登录：注册 / 登录（与其它页面同一层结构：flex-1 撑开把按钮推到右侧） -->
+			<div class="flex flex-1 self-stretch lg:gap-x-6 bg-main user-login pc-user-login">
+				<form class="relative flex flex-1" action="#" method="GET"></form>
+				<div class="headerfy"></div>
+				<div class="gap-x-2 flex pc-rg-login">
+					<div class="flex items-center gap-x-4 lg:gap-x-6">
+						<a href="./Login.html" class="w-[90px] h-8 px-2 md:px-4 py-1.5 bg-[#E75275] rounded-lg justify-center items-center gap-2 inline-flex cursor-pointer no-underline">
+							<div class="text-white text-sm font-semibold leading-tight">Register</div>
+						</a>
+					</div>
+					<div class="flex items-center gap-x-4 lg:gap-x-6">
+						<a href="./Login.html" class="w-[90px] h-8 px-2 md:px-4 py-1.5 border-[#E75275] border text-[#E75275] rounded-lg justify-center items-center gap-2 inline-flex cursor-pointer no-underline">
+							<div class="text-sm font-semibold leading-tight">Login</div>
+						</a>
+					</div>
+				</div>
+			</div>
+			<!-- 右侧：已登录（由 main.js 切换显示；内容由 js/shell-new.js?v=20261126bal1 渲染成新版导航形态） -->
+			<div id="user-setting" style="display:none;" class="flex flex-1 self-stretch lg:gap-x-6 bg-main"></div>
+		</div>
+
+		<!-- ===== 主内容区 ===== -->
+		<div class="main-content-container" data-main-target="contentContainer">
+			<turbo-frame id="main-content-frame"><main class="ml-0 lg:ml-[100px] mt-[105px] md:mt-16 lg:mb-0 mb-[76px] h-full">
+				<div class="c-home">
+
+					<!-- ===== Featured Characters 全量列表 ===== -->
+					<section class="c-featured fc-section" id="fcSection">
+						<div class="c-sec-head fc-head">
+							<h1 class="c-sec-title"><em>Featured</em> Characters</h1>
+							<div class="fc-head-tools">
+								<label class="fc-search" for="fcSearch">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+									<input id="fcSearch" type="search" placeholder="Search characters" autocomplete="off" aria-label="Search characters">
+								</label>
+								<button class="fc-search-clear" id="fcSearchClear" type="button" aria-label="Clear search" hidden>
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+								</button>
+							</div>
+						</div>
+
+						<div class="fc-filters">
+							<div class="c-chips" id="fcCats" role="tablist" aria-label="Categories"></div>
+							<label class="fc-sort-wrap" for="fcSort">
+								<select class="fc-sort" id="fcSort" aria-label="Sort characters">
+									<option value="trending">Trending</option>
+									<option value="newest">Newest</option>
+									<option value="az">A&ndash;Z</option>
+								</select>
+							</label>
+						</div>
+
+						<div class="c-chips fc-tag-row" id="fcTags" aria-label="Tags"></div>
+
+						<div class="fc-meta"><span id="fcCount"></span></div>
+
+						<ul class="fc-grid" id="fcGrid">
+							<li class="fc-skel"><div class="c-skeleton"></div></li>
+							<li class="fc-skel"><div class="c-skeleton"></div></li>
+							<li class="fc-skel"><div class="c-skeleton"></div></li>
+							<li class="fc-skel"><div class="c-skeleton"></div></li>
+							<li class="fc-skel"><div class="c-skeleton"></div></li>
+							<li class="fc-skel"><div class="c-skeleton"></div></li>
+							<li class="fc-skel"><div class="c-skeleton"></div></li>
+							<li class="fc-skel"><div class="c-skeleton"></div></li>
+							<li class="fc-skel"><div class="c-skeleton"></div></li>
+							<li class="fc-skel"><div class="c-skeleton"></div></li>
+							<li class="fc-skel"><div class="c-skeleton"></div></li>
+							<li class="fc-skel"><div class="c-skeleton"></div></li>
+						</ul>
+
+						<div class="fc-empty" id="fcEmpty" hidden>No characters found</div>
+						<div class="fc-empty" id="fcError" hidden>Failed to load characters. Please refresh and try again.</div>
+
+						<div class="fc-more-wrap"><button class="fc-more" id="fcMore" type="button" hidden>Load more</button></div>
+					</section>
+
+					<!-- 页脚 -->
+					<footer class="c-footer">
+						<div class="c-footer-inner">
+							<div class="c-footer-brand">
+								<div class="logo">Sugus<em>.ai</em></div>
+								<p class="c-footer-desc">Sugus.ai powers immersive experiences that feel real, allowing users to generate images and create AI characters.</p>
+								<p class="c-footer-label">Contacts:</p>
+								<p class="c-footer-addr">EverAI Limited, Nr. C107181 56 Central Business Centre, Triq Is-Soll, Santa Venera SVR 1833, Malta</p>
+							</div>
+							<div class="c-footer-cols">
+								<div>
+									<h4>Features</h4>
+									<ul>
+										<li><a href="./Chat.html">Chat</a></li>
+										<li><a href="./createCharacter.html">Create Character</a></li>
+										<li><a href="./Gallery.html">Gallery</a></li>
+										<li><a href="./charactersIndex.html">My AI</a></li>
+									</ul>
+								</div>
+								<div>
+									<h4>Popular</h4>
+									<ul>
+										<li><a href="./Home.html">Sugus AI</a></li>
+										<li><a href="./Girls.html">AI Girlfriend</a></li>
+										<li><a href="./Anime.html">AI Anime</a></li>
+										<li><a href="./Guys.html">AI Boyfriend</a></li>
+									</ul>
+								</div>
+								<div>
+									<h4>Legal &amp; Support</h4>
+									<ul>
+										<li><a href="./privacy.html">Privacy Policy</a></li>
+										<li><a href="./terms.html">Terms of Service</a></li>
+										<li><a href="./setting.html">Help Center</a></li>
+									</ul>
+								</div>
+								<div>
+									<h4>Company</h4>
+									<ul>
+										<li><a href="./Inviter.html">Affiliate Program</a></li>
+									</ul>
+									<span class="c-footer-badges">
+										<img class="c-badge" src="./Girls_files/visa-e1d8b03b25a5af3b8320ae609ba6331e0e1787c5d24d0bbcb9bfb8e88d5cdd42.svg" alt="Visa">
+										<img class="c-badge" src="./Girls_files/mastercard-a70ad911ccea0bdffda8287342443e4bb64898fecf51d8a4f86b1ecacf213e4a.svg" alt="Mastercard">
+									</span>
+								</div>
+							</div>
+						</div>
+						<div class="c-footer-bottom">
+							<span>&copy; 2026 Sugus.ai. All Rights Reserved</span>
+							<span class="c-footer-legal">18+ only · All characters are fictional and AI-generated</span>
+						</div>
+					</footer>
+				</div>
+			</main></turbo-frame>
+		</div>
+
+		<!-- ===== 移动端底部导航 ===== -->
+		<div>
+			<div class="flex px-5 py-2 justify-between w-full h-[70px] fixed bottom-0 z-50 border-t border-white border-opacity-20 bg-black-default lg:hidden">
+				<a href="./Home.html" class="flex flex-col items-center">
+					<img src="./tokens_files/home-active-3800812b352d1be9b9af117691cfab97a991dc10d1105e7be1774b832c7b8530.svg" class="w-6 h-6" alt="Home">
+					<span class="text-[#F97187] text-[10px] mt-1">Home</span>
+				</a>
+				<a href="./Girls.html" class="flex flex-col items-center">
+					<img src="./Image_files/explore-active-ca279297c446de8d9227ffbadf9fef01e001cd35d665ec3620b02c9c35cab08c.svg" class="w-6 h-6">
+					<span class="text-[#A1A1A1] text-[10px] mt-1">Explore</span>
+				</a>
+				<a href="./Image.html" class="flex flex-col items-center relative">
+					<img src="./Girls_files/generate-e0a4445659c35cbc82e7046cf089cf881179d55eaa82d4bf32dae229a06666c1.svg" class="w-6 h-6">
+					<span class="text-[#A1A1A1] text-[10px] mt-1">Generate</span>
+				</a>
+				<a href="./createCharacter.html" class="flex flex-col items-center">
+					<img src="./Girls_files/mobile-magic-wand-d445265367be8ddfbfe1c22810893d0ea4dbdaf1eadd7c4496861113d5388d78.svg" class="w-6 h-6">
+					<span class="text-[#A1A1A1] text-[10px] mt-1">Create</span>
+				</a>
+				<a href="./Subscriptions.html" class="flex flex-col items-center cursor-pointer">
+					<span class="c-nav-premium">
+						<img class="c-nav-star c-nav-star-l" src="./tokens_files/icon-513af0057e4b673067a8049311ea31fe24a74b04337db95bf10d618a16abcfb7.svg" alt="">
+						<img class="c-nav-star c-nav-star-r" src="./tokens_files/icon-513af0057e4b673067a8049311ea31fe24a74b04337db95bf10d618a16abcfb7.svg" alt="">
+						<img class="w-6 h-6" src="./tokens_files/premium-3fa8ec9f951178508109d03de202bc4a381ed87451b7dc9f8aa5a931bd485e02.svg" alt="Premium">
+					</span>
+					<span class="text-[#A1A1A1] text-[10px] mt-1">Premium</span>
+				</a>
+			</div>
+		</div>
+
+		<script>
+		/* Featured Characters 列表页脚本（本页专用，逻辑内核与 Home.html 一致） */
+		(function () {
+			var base = '/api/v1'
+			var CATS = ['girls', 'anime', 'guys']
+			var PAGE = 60
+			var CAT_LABEL = { all: 'All', girls: 'Girls', anime: 'Anime', guys: 'Guys' }
+			var all = [], seen = {}, tagFreq = {}, failedCats = 0
+			var state = { cat: 'all', tags: [], q: '', sort: 'trending' }
+			var shown = PAGE, hoverVideo = null, hoverCard = null
+
+			function esc(s) {
+				return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+					return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]
+				})
+			}
+			// 去掉内网/已知域名的绝对前缀，避免封面图指向后台地址
+			function fixUrl(u) {
+				if (!u) return u
+				u = String(u)
+				if (/^https?:\/\/(38\.181\.44\.164|172\.81\.98\.55|127\.0\.0\.1|[\w.-]*b-cdn\.net|sugus\.[a-z.]+)(\/|$)/i.test(u)) {
+					return u.replace(/^https?:\/\/[^\/]+/i, '')
+				}
+				return u
+			}
+
+			/* 新版 48 个首页角色（id 88..135）一律用自身 canonical 键进 Chat。
+			   它们的 link_url 指向内容数字键，其中一部分正好与另一个真实首页角色同号
+			   （Alexandra 88→home-130=Sloane、Chelsea 99→home-133=Valentina），
+			   直接跟随会让一个 URL 代表两个人。旧角色/外站链接保持原样。 */
+			function isCanonHome(c) {
+				var n = parseInt(c && c.id, 10)
+				return n >= 88 && n <= 135
+			}
+			function chatHrefFor(c) {
+				if (!c) return './Chat.html'
+				if (isCanonHome(c)) return './Chat.html?id=' + encodeURIComponent('home-' + c.id)
+				var link = String(c.link_url || '')
+				return /Chat\.html/.test(link) ? link : ('./Chat.html?id=' + encodeURIComponent('home-' + c.id))
+			}
+			function chatEntryIdFor(c) {
+				if (!c) return ''
+				if (isCanonHome(c)) return 'home-' + c.id
+				var m = /id=home-(\d+)/.exec(String(c.link_url || ''))
+				return 'home-' + (m ? m[1] : c.id)
+			}
+
+			/* ---------- 卡片 ---------- */
+			function cardHtml(c, cls, isNew) {
+				cls = cls ? ' ' + cls : ''
+				var cover = c.cover_url
+					? '<img class="cover" src="' + esc(fixUrl(c.cover_url)) + '" alt="' + esc(c.name) + '" loading="lazy" onerror="this.style.display=\'none\'">'
+					: ''
+				// 悬停预览视频：只写 data-src，桌面端鼠标进入时才真正下载
+				// 动态图（loop_url）：同样只写 data-src，hover/focus 时才挂 src，首屏不被视频拖慢
+				var loop = c.loop_url
+					? '<video class="c-card-loop" muted playsinline preload="none" data-src="' + esc(c.loop_url) + '"></video>'
+					: ''
+				var prev = c.preview_url
+					? '<video class="c-card-prev" muted loop playsinline preload="none" aria-hidden="true" poster="' + esc(fixUrl(c.cover_url || '')) + '" data-src="' + esc(fixUrl(c.preview_url)) + '"></video>'
+					: ''
+				var badge = isNew ? '<span class="c-card-badge">NEW</span>' : ''
+				var tags = Array.isArray(c.tags) ? c.tags : []
+				var glyph = tags.length
+					? '<div class="c-card-top"><span class="c-card-glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h7l10 10-7 7L3 11z"/><circle cx="7.5" cy="8.5" r=".75" fill="currentColor" stroke="none"/></svg><span>' + esc(tags[0]) + '</span></span></div>'
+					: ''
+				return '<li><a class="c-card' + cls + '" draggable="false" data-cid="' + esc(c.id) + '" href="' + esc(chatHrefFor(c)) + '">' +
+					cover +
+					loop +
+					prev +
+					'<div class="c-card-scrim"></div>' +
+					badge +
+					glyph +
+					'<div class="c-card-info">' +
+						'<div class="c-card-name"><b title="' + esc(c.name) + '">' + esc(c.name) + '</b>' +
+							(c.age ? '<i>' + esc(c.age) + '</i>' : '') +
+						'</div>' +
+						(c.tagline ? '<p class="c-card-desc">' + esc(c.tagline) + '</p>' : '') +
+					'</div>' +
+				'</a></li>'
+			}
+
+			var grid = document.getElementById('fcGrid')
+			var catsBox = document.getElementById('fcCats')
+			var tagsBox = document.getElementById('fcTags')
+			var countBox = document.getElementById('fcCount')
+			var emptyBox = document.getElementById('fcEmpty')
+			var errBox = document.getElementById('fcError')
+			var moreBtn = document.getElementById('fcMore')
+			var searchEl = document.getElementById('fcSearch')
+			var clearEl = document.getElementById('fcSearchClear')
+			var sortEl = document.getElementById('fcSort')
+
+			function catOf(c) { return String((c && c.category) || (c && c.__cat) || '') }
+			function tagsOf(c) { return (c && Array.isArray(c.tags)) ? c.tags : [] }
+
+			/* ---------- 初始筛选：?category=girls|anime|guys & ?tag=xxx & ?q=xxx ---------- */
+			(function () {
+				try {
+					var sp = new URLSearchParams(location.search)
+					var c = String(sp.get('category') || sp.get('cat') || '').toLowerCase()
+					if (CATS.indexOf(c) >= 0) state.cat = c
+					var t = String(sp.get('tag') || '').trim()
+					if (t) state.tags = [t]
+					var q = String(sp.get('q') || '').trim()
+					if (q) { state.q = q; searchEl.value = q; clearEl.hidden = false }
+					var s = String(sp.get('sort') || '').toLowerCase()
+					if (s === 'newest' || s === 'az') { state.sort = s; sortEl.value = s }
+				} catch (e) {}
+			})()
+
+			/* ---------- 过滤 / 排序 ---------- */
+			function filtered() {
+				var q = state.q.trim().toLowerCase()
+				var tags = state.tags
+				var list = all.filter(function (c) {
+					if (state.cat !== 'all' && catOf(c) !== state.cat) return false
+					var ts = tagsOf(c)
+					if (tags.length) {
+						var hit = false
+						for (var i = 0; i < ts.length; i++) { if (tags.indexOf(ts[i]) >= 0) { hit = true; break } }
+						if (!hit) return false
+					}
+					if (q && (String(c.name || '') + ' ' + ts.join(' ')).toLowerCase().indexOf(q) < 0) return false
+					return true
+				})
+				if (state.sort === 'newest') {
+					list = list.slice().sort(function (a, b) { return (parseInt(b.id, 10) || 0) - (parseInt(a.id, 10) || 0) })
+				} else if (state.sort === 'az') {
+					list = list.slice().sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || '')) })
+				}
+				return list
+			}
+
+			/* ---------- chips ---------- */
+			function renderCats() {
+				catsBox.innerHTML = ['all'].concat(CATS).map(function (k) {
+					return '<button type="button" class="c-chip' + (state.cat === k ? ' active' : '') + '" data-cat="' + k + '" role="tab" aria-selected="' + (state.cat === k) + '">' + CAT_LABEL[k] + '</button>'
+				}).join('')
+			}
+			function renderTags() {
+				var keys = Object.keys(tagFreq)
+				keys.sort(function (a, b) { return tagFreq[b] - tagFreq[a] || a.length - b.length || a.localeCompare(b) })
+				var top = keys.slice(0, 12)
+				state.tags.forEach(function (t) { if (top.indexOf(t) < 0) top.push(t) })
+				if (!top.length) { tagsBox.innerHTML = ''; tagsBox.style.display = 'none'; return }
+				tagsBox.style.display = ''
+				tagsBox.innerHTML = top.map(function (t) {
+					return '<button type="button" class="c-chip' + (state.tags.indexOf(t) >= 0 ? ' active' : '') + '" data-tag="' + esc(t) + '">' + esc(t) + '</button>'
+				}).join('')
+			}
+
+			/* ---------- 渲染网格 ---------- */
+			function render(reset) {
+				if (reset !== false) shown = PAGE
+				var list = filtered()
+				var slice = list.slice(0, shown)
+				var wantBadge = state.cat === 'all' && !state.q.trim() && !state.tags.length
+				grid.innerHTML = slice.map(function (c, i) { return cardHtml(c, null, wantBadge && i < 3) }).join('')
+				emptyBox.hidden = list.length > 0
+				moreBtn.hidden = list.length <= shown
+				moreBtn.textContent = 'Load more (' + Math.max(0, list.length - shown) + ')'
+				countBox.textContent = list.length
+					? 'Showing ' + slice.length + ' of ' + list.length + ' characters'
+					: (all.length ? 'No characters match these filters' : '')
+			}
+
+			/* ---------- 数据：三个分类并发，合并去重 ---------- */
+			function loadCat(cat) {
+				return fetch(base + '/home/characters?limit=200&category=' + cat)
+					.then(function (r) { return r.json() })
+					.then(function (j) {
+						if (!j || String(j.code) !== '00000' || !j.data || !Array.isArray(j.data.list)) throw new Error('bad payload: ' + cat)
+						return { cat: cat, list: j.data.list }
+					})
+			}
+			function merge(cat, list) {
+				list.forEach(function (c) {
+					if (!c || c.id == null) return
+					var key = String(c.id)
+					if (seen[key]) return
+					seen[key] = 1
+					c.__cat = cat
+					all.push(c)
+					tagsOf(c).forEach(function (t) { tagFreq[t] = (tagFreq[t] || 0) + 1 })
+				})
+			}
+			function afterLoad() {
+				if (!all.length) {
+					grid.innerHTML = ''
+					emptyBox.hidden = true
+					errBox.hidden = false
+					moreBtn.hidden = true
+					countBox.textContent = ''
+					return
+				}
+				errBox.hidden = true
+				renderCats(); renderTags(); render(true)
+			}
+			function loadAll() {
+				var done = 0
+				CATS.forEach(function (cat) {
+					loadCat(cat).then(function (r) {
+						merge(r.cat, r.list)
+					}).catch(function (e) {
+						failedCats++
+						try { console.warn('[fc] load failed: ' + cat + ' -> ' + (e && e.message)) } catch (_) {}
+					}).then(function () {
+						done++
+						if (done === CATS.length) afterLoad()
+					})
+				})
+			}
+
+			/* ---------- 悬停预览：仅桌面端，pointer-events 关闭不会拦截点击 ---------- */
+			var canHover = false
+			try { canHover = window.matchMedia('(hover:hover) and (pointer:fine)').matches } catch (e) {}
+			function videoOf(card) { return card.querySelector('.c-card-loop') || card.querySelector('.c-card-prev') }
+			function cardOf(t) { return (t && t.closest) ? t.closest('.c-card') : null }
+			function playCard(card) {
+				if (!canHover || !card) return
+				var v = videoOf(card)
+				if (!v) return
+				if (!v.getAttribute('src')) {
+					var ds = v.getAttribute('data-src')
+					if (!ds) return
+					v.setAttribute('src', ds)
+				}
+				try {
+					v.muted = true; v.loop = true; v.currentTime = 0
+					var p = v.play()
+					if (p && p.catch) p.catch(function () {})
+				} catch (e) {}
+				v.classList.add('is-on')
+				if (v.classList.contains('c-card-prev')) card.classList.add('is-prev-on')
+				hoverVideo = v; hoverCard = card
+			}
+			function stopCard() {
+				if (hoverVideo) {
+					try { hoverVideo.pause() } catch (e) {}
+					hoverVideo.classList.remove('is-on')
+				}
+				if (hoverCard) hoverCard.classList.remove('is-prev-on')
+				hoverVideo = null; hoverCard = null
+			}
+			grid.addEventListener('pointerover', function (e) {
+				var card = cardOf(e.target)
+				if (!card || card === hoverCard) return
+				stopCard(); playCard(card)
+			})
+			grid.addEventListener('pointerout', function (e) {
+				var card = cardOf(e.target)
+				if (!card || card !== hoverCard) return
+				if (e.relatedTarget && card.contains(e.relatedTarget)) return
+				stopCard()
+			})
+			document.addEventListener('visibilitychange', function () { if (document.hidden) stopCard() })
+
+			/* ---------- 交互 ---------- */
+			catsBox.addEventListener('click', function (e) {
+				var b = e.target.closest && e.target.closest('[data-cat]')
+				if (!b) return
+				var k = b.getAttribute('data-cat')
+				if (state.cat === k) return
+				state.cat = k
+				renderCats(); render(true)
+			})
+			tagsBox.addEventListener('click', function (e) {
+				var b = e.target.closest && e.target.closest('[data-tag]')
+				if (!b) return
+				var t = b.getAttribute('data-tag')
+				var i = state.tags.indexOf(t)
+				if (i >= 0) state.tags.splice(i, 1); else state.tags.push(t)
+				renderTags(); render(true)
+			})
+			searchEl.addEventListener('input', function () {
+				state.q = searchEl.value
+				clearEl.hidden = !state.q
+				render(true)
+			})
+			clearEl.addEventListener('click', function () {
+				searchEl.value = ''; state.q = ''; clearEl.hidden = true
+				render(true); searchEl.focus()
+			})
+			sortEl.addEventListener('change', function () { state.sort = sortEl.value; render(true) })
+			moreBtn.addEventListener('click', function () { shown += PAGE; render(false) })
+
+			/* 滚到底部自动加载下一批 */
+			if ('IntersectionObserver' in window) {
+				var io = new IntersectionObserver(function (entries) {
+					for (var i = 0; i < entries.length; i++) {
+						if (!entries[i].isIntersecting) continue
+						var list = filtered()
+						if (shown < list.length) { shown += PAGE; render(false) }
+						break
+					}
+				}, { rootMargin: '600px 0px' })
+				io.observe(moreBtn)
+			}
+
+			loadAll()
+		})();
+		</script>
+
+	<!-- ===== 添加到主屏幕教程弹窗 ===== -->
+	<div class="c-dl" id="cDl">
+		<div class="c-dl-mask" data-dl-close></div>
+		<div class="c-dl-panel" role="dialog" aria-modal="true" aria-labelledby="cDlTitle">
+			<button class="c-dl-x" type="button" data-dl-close aria-label="Close">
+				<img src="./tokens_files/close-ec898236eb501d13f4d1343d4a90ed1c0afec71efde2ed1e606916d52f2c5331.svg" alt="">
+			</button>
+			<h2 id="cDlTitle">Install to your Home Screen</h2>
+			<p class="c-dl-sub">No app to download &mdash; add Sugus AI to your home screen and open it with one tap.</p>
+			<ol class="c-dl-steps" id="cDlSteps"></ol>
+		</div>
+	</div>
+	<script>
+	/* 「添加到主屏幕」安装教程：顶部提示条 或 抽屉「Get App」(#install-app) 打开 */
+	(function () {
+		var KEY = 'sugus.appdl.dismissed';
+		var body = document.body;
+		var bar = document.getElementById('cAppDl');
+		var modal = document.getElementById('cDl');
+		var steps = document.getElementById('cDlSteps');
+		if (!modal) return;
+
+		function mq(q) { return !!(window.matchMedia && window.matchMedia(q).matches); }
+		function isStandalone() {
+			return mq('(display-mode: standalone)') || window.navigator.standalone === true;
+		}
+		function isDismissed() {
+			try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; }
+		}
+
+		// 按平台给出对应教程（iOS：Safari 分享菜单；其它：浏览器菜单）
+		var ua = navigator.userAgent;
+		var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+		steps.innerHTML = isIOS
+			? '<li><i>1</i><span>Tap the <img src="./tokens_files/share-51f21c50ebd8708b137170cfa439749d647335c9d19877b6741808fb566835f8.svg" alt="Share"> &ldquo;Share&rdquo; icon in Safari</span></li>'
+				+ '<li><i>2</i><span>Scroll down and tap &ldquo;Add to Home Screen&rdquo;<img src="./tokens_files/add-to-home-d9bf063fa60ea41fa35551f89de965f8afaad1139f6024f5bacc4d9bbae90ea2.svg" alt="Add to Home Screen"></span></li>'
+			: '<li><i>1</i><span>Tap the <img src="./tokens_files/dots-2a69a24f9e943ecc76c29829e83f34ea204254c54945cf142d3ddb9555aec149.svg" alt="Menu"> menu in your browser</span></li>'
+				+ '<li><i>2</i><span>Tap &ldquo;Add to Home Screen&rdquo;<img src="./tokens_files/add-to-home-android-a92441e4d8c5071e7327003c070dc41072370f91a4875b08f1f2d28b0daee6c2.svg" alt="Add to Home Screen"></span></li>';
+
+		function openModal() { modal.classList.add('open'); }
+		function closeModal() { modal.classList.remove('open'); }
+
+		modal.addEventListener('click', function (e) {
+			if (e.target.closest && e.target.closest('[data-dl-close]')) closeModal();
+		});
+		document.addEventListener('keydown', function (e) {
+			if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
+		});
+
+		// 顶部提示条：仅手机端、未安装且未关闭时展示
+		if (bar && mq('(max-width: 768px)') && !isStandalone() && !isDismissed()) {
+			body.classList.add('c-appdl-on');
+			bar.addEventListener('click', function (e) {
+				if (e.target.closest && e.target.closest('#cAppDlClose')) {
+					body.classList.remove('c-appdl-on');
+					try { localStorage.setItem(KEY, '1'); } catch (err) {}
+					return;
+				}
+				openModal();
+			});
+			bar.addEventListener('keydown', function (e) {
+				if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openModal(); }
+			});
+		}
+
+		// 抽屉「Get App」深链：进入 Home.html#install-app 直接打开教程
+		function openFromHash() {
+			if (location.hash === '#install-app') {
+				openModal();
+				if (history.replaceState) history.replaceState(null, '', location.pathname + location.search);
+			}
+		}
+		openFromHash();
+		window.addEventListener('hashchange', openFromHash);
+	})();
+	</script>
+
+	<!-- ===== 进场弹窗（已登录用户进入任意页面自动弹出） ===== -->
+	<script src="./js/promo-popup.js?v=20261110uinfo1"></script>
+	<script src="./js/creator-guide.js?v=20261127guide4"></script>
+</body>
+</html>

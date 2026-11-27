@@ -185,7 +185,7 @@
             '#' + DIALOG_ID + ' .cs-locked{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;' +
                 'text-align:center;background:rgba(0,0,0,.55);}',
             '#' + DIALOG_ID + ' .cs-stage[data-locked="1"] .cs-locked{display:flex;}',
-            '#' + DIALOG_ID + ' .cs-locked-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(10px) brightness(.55);}',
+            '#' + DIALOG_ID + ' .cs-locked-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(4px) brightness(.78);}',
             '#' + DIALOG_ID + ' .cs-locked-inner{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px;}',
             '#' + DIALOG_ID + ' .cs-locked-text{margin:0;font-size:14px;font-weight:600;line-height:1.4;color:#fff;}',
             '#' + DIALOG_ID + ' .cs-cta{width:100%;max-width:280px;padding:12px 20px;border:0;border-radius:9999px;color:#fff;font-size:14px;font-weight:600;' +
