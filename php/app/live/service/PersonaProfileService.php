@@ -28,6 +28,9 @@ final class PersonaProfileService
     /** 建索引失败（S3 抖动 / 无 app 上下文）时的短有效期（秒）：别把「没有素材」钉死 10 分钟 */
     private const MEDIA_INDEX_FAIL_TTL = 60;
 
+    /** 旧索引最多还能顶多久（秒）：超过就同步重建，避免素材增删长期不生效 */
+    private const MEDIA_INDEX_STALE_MAX_AGE = 86400;
+
     /**
      * 首页素材索引进程内缓存
      * ['loops' => ['<name 小写>' => true], 'previews' => [<home id> => true]]
@@ -496,6 +499,16 @@ final class PersonaProfileService
 
                 return self::$homeMediaIndex;
             }
+            // 过期但还能解析：先用旧索引把响应发出去，响应结束后再重建。
+            // 建索引要两次 list（线上实测 ~3s），绝不能压在这个请求的 TTFB 上。
+            $stale = self::readMediaIndexCache($file, $now, true);
+            if ($stale !== null) {
+                self::$homeMediaIndex       = $stale['index'];
+                self::$homeMediaIndexExpire = $now + 5; // 本进程内 5 秒内不重复重建
+                self::scheduleIndexRebuild();
+
+                return self::$homeMediaIndex;
+            }
         }
 
         $built = self::buildHomeMediaIndex();
@@ -515,6 +528,57 @@ final class PersonaProfileService
         self::$homeMediaIndexExpire = $now + $ttl;
 
         return $index;
+    }
+
+    /** 后台重建是否已排队（同一请求只排一次） */
+    private static bool $indexRebuildScheduled = false;
+
+    /**
+     * 把索引重建排到响应之后：php-fpm 下先 fastcgi_finish_request() 把页面发给浏览器，
+     * 再花 ~3s 去 list 对象存储。拿不到 php-fpm（CLI / 其它 SAPI）就不排，交给下个请求同步建。
+     */
+    private static function scheduleIndexRebuild(): void
+    {
+        if (self::$indexRebuildScheduled) {
+            return;
+        }
+        self::$indexRebuildScheduled = true;
+        if (PHP_SAPI === 'cli' || !function_exists('fastcgi_finish_request')) {
+            return;
+        }
+        register_shutdown_function(static function (): void {
+            try {
+                @fastcgi_finish_request();
+            } catch (\Throwable $e) {
+                // 非 php-fpm 环境没有这个函数：忽略，索引下次请求再建
+            }
+            self::rebuildMediaIndexNow();
+        });
+    }
+
+    /**
+     * 立刻重建并落盘：后台重建与运维手动刷新用。
+     * 失败时按 ok=false 写盘（只顶 60 秒），不会把「没素材」钉死 10 分钟。
+     */
+    public static function rebuildMediaIndexNow(): void
+    {
+        if (!self::mediaEnabled()) {
+            return;
+        }
+        $built = self::buildHomeMediaIndex();
+        $index = ['loops' => $built['loops'], 'previews' => $built['previews']];
+        $file  = self::homeMediaIndexFile();
+        if ($file !== '') {
+            self::writeMediaIndexCache($file, [
+                'loops'    => $index['loops'],
+                'previews' => $index['previews'],
+                'at'       => time(),
+                'ok'       => $built['ok'],
+            ]);
+        }
+        self::$indexRebuildScheduled = false;
+        self::$homeMediaIndex        = $index;
+        self::$homeMediaIndexExpire  = time() + ($built['ok'] ? self::MEDIA_INDEX_TTL : self::MEDIA_INDEX_FAIL_TTL);
     }
 
     /**
@@ -603,7 +667,7 @@ final class PersonaProfileService
      *
      * @return array{index: array{loops: array<string, bool>, previews: array<int, bool>}, expires: int}|null
      */
-    private static function readMediaIndexCache(string $file, int $now): ?array
+    private static function readMediaIndexCache(string $file, int $now, bool $allowStale = false): ?array
     {
         if (!is_file($file)) {
             return null;
@@ -622,8 +686,13 @@ final class PersonaProfileService
         $at  = (int) $data['at'];
         $ttl = (bool) ($data['ok'] ?? true) ? self::MEDIA_INDEX_TTL : self::MEDIA_INDEX_FAIL_TTL;
         $age = $now - $at;
-        // at 缺失 / 来自未来（时钟回拨）/ 过期：一律重建
-        if ($at <= 0 || $age < 0 || $age >= $ttl) {
+        // at 缺失 / 来自未来（时钟回拨）：一律重建
+        if ($at <= 0 || $age < 0) {
+            return null;
+        }
+        // 过期：默认重建；$allowStale 时允许拿旧索引先服务（stale-while-revalidate），
+        // 但超过 STALE_MAX_AGE 的旧数据不再可信，宁可等重建
+        if ($age >= $ttl && (!$allowStale || $age > self::MEDIA_INDEX_STALE_MAX_AGE)) {
             return null;
         }
 
