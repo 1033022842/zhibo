@@ -8,6 +8,10 @@
   var CSS_ID = 'fyScenarioCss';
   var BLOCK_ID = 'fy-scenario';
   var apiBase = '/api/live';
+  // 2026-11-27：Bunny 曾把「限流错误 JSON」缓存 30 天（限流响应当时没有 Cache-Control），
+  // 这些 URL 对所有访客都返回错误，右栏没 Scenario、动图也不播。带上固定构建串后
+  // 请求键变了，不再命中那些被污染的缓存对象；服务端现已强制 no-store。
+  var CACHE_BUST = '20261127b';
   var lastRoleKey = '';
   var loadSeq = 0;
   var loadingKey = '';
@@ -265,7 +269,7 @@
       if ((retry || 0) < 25) setTimeout(function () { load((retry || 0) + 1) }, 240);
       return;
     }
-    var url = apiBase + '/personaProfile?role_key=' + encodeURIComponent(key);
+    var url = apiBase + '/personaProfile?role_key=' + encodeURIComponent(key) + '&_v=' + CACHE_BUST;
     var seq = ++loadSeq;
     loadingKey = key;
     fetch(url, { headers: { 'Accept': 'application/json' } })

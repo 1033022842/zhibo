@@ -12,4 +12,7 @@ return [
     \app\common\middleware\MediaInputNormalizer::class,
     // 输出层：/storage/ 素材地址统一换成存储服务器签名地址（默认关闭，零影响）
     \app\common\middleware\MediaUrlSigner::class,
+    // 兜底：任何没有自己声明 Cache-Control 的接口响应都补上 no-store。
+    // 2026-11-27 事故：限流响应对 CDN 不设防，被 Bunny 缓存 30 天后全站拿到错误 JSON。
+    \app\common\middleware\NoStoreResponse::class,
 ];

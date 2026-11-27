@@ -11,6 +11,9 @@
 	'use strict';
 
 	var API_BASE = '/api/live';
+	/* 2026-11-27：避开 Bunny 上被缓存的限流错误 JSON（限流响应原先没有 Cache-Control，
+	   被当静态对象缓存 30 天）。服务端已改为 no-store，前端加固定构建串换缓存键。 */
+	var CACHE_BUST = '20261127b';
 	var VIDEO_CLASS = 'fy-pfp-loop';
 	var MODE_CLASS = 'fy-mode-video';
 	var STYLE_ID = 'fyPfpLoopCss';
@@ -388,7 +391,7 @@
 
 	function load(key) {
 		if (!key || !window.fetch) return;
-		fetch(API_BASE + '/personaProfile?role_key=' + encodeURIComponent(key), {
+		fetch(API_BASE + '/personaProfile?role_key=' + encodeURIComponent(key) + '&_v=' + CACHE_BUST, {
 			credentials: 'same-origin',
 			headers: { 'Accept': 'application/json' }
 		}).then(function (r) {

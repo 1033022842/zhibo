@@ -37,6 +37,12 @@ return [
             'Access-Control-Allow-Methods'     => '*',
             'Access-Control-Allow-Headers'     => '*',
             'Access-Control-Allow-Origin'      => '*',
+            // 2026-11-27 事故：这条限流响应原先没有任何 Cache-Control，Bunny 边缘把它
+            // 当成静态对象缓存了 30 天（public, max-age=2592000 + CDN-Cache: HIT），
+            // 之后所有访客都拿到这条错误 JSON —— sugus 的 Chat 页因此长期没有
+            // personaProfile（右栏无 Scenario、动图不自动播）。必须显式禁缓存。
+            'Cache-Control'                    => 'no-store, no-cache, must-revalidate',
+            'Pragma'                           => 'no-cache',
         ]);
     },
 ];
