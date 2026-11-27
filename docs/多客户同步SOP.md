@@ -1,10 +1,37 @@
 # 多客户同步 SOP（douyin 上游 → 4 个客户项目）
 
+> ⛔ **w16.com（101.99.80.144）不是本项目的站点，永远不要同步过去。**
+> 它是另一个独立项目，2026-11-27 曾出现「页面被覆盖」事故（当天 18:18 批量重写 20+ 页面、18:33 把约 20 个页面写成 308 跳转桩）。
+> 本仓库的 `sync_clients.py`（CLIENTS 只有 heygirl/sugus/kelymi/kiss）与 `_chat_safe_release.py`（SITES 只有四站）在结构上写不到它；
+> `deploy_creds.py` 里的 w16 条目已于 2026-11-27 删除，**不要再加回来**。需要操作 w16 时找该项目自己的仓库/凭据。
+
 > **给使用者的 30 秒版本**：功能只改 douyin 仓库 → 提交 → 跑一条同步命令，脚本自动把变更推到客户服务器、打上客户品牌、线上验证、客户仓库跟进提交。**永远不要直接 rsync/手改客户服务器。**
 >
 > 工具：`.zcode/sync_clients.py` ｜ 建立于 2026-10-18（方法提炼自 heygirl 两轮同步实战）
 > 架构方案全文：heygirl 仓库 `docs/多客户品牌隔离与上游同步方案.md`
-> 服务器密码等凭据：都在 `sync_clients.py` 的 `CLIENTS` 配置里，本文不重复
+> 服务器凭据：**SSH 一律走密钥**（2026-11-23 起四站已禁用密码登录），私钥默认 `~/.ssh/douyin_ops`，可用环境变量 `DOUYIN_SSH_KEY` 覆盖；账号/库名等非敏感信息在 `.zcode/deploy_creds.py` 与 `sync_clients.py` 的 `CLIENTS` 里
+
+
+---
+
+## SSH 连接（2026-11-23 起只用密钥）
+
+四台客户服务器（sugus / heygirl / kelymi / kiss）和 GPU 机、媒体源站都已在 2026-11-23 关掉密码登录，
+`sshd_config.d/99-hardening.conf` 里 `PasswordAuthentication no` + `PermitRootLogin prohibit-password`，
+只有 `Match Address` 白名单（运维机出口 134.195.101.65、GPU 38.247.166.124、四站互连、kiss 111.90.150.230）
+仍允许密码兜底。
+
+| 用途 | 命令 |
+| --- | --- |
+| 连任意站 | `ssh -i ~/.ssh/douyin_ops root@<host>`（kiss 加 `-p 20203`） |
+| 换私钥 | 设环境变量 `DOUYIN_SSH_KEY=/path/to/key`，脚本自动用 |
+| 同步脚本 | `python .zcode/sync_clients.py --client <name> --dry-run`（**用系统 python**，DSH 内置 python 没 paramiko） |
+| 媒体源站 | `python _media_ssh.py '<命令>'`（内部走同一把 key） |
+
+**新增运维机**：把 `~/.ssh/douyin_ops.pub` 追加到各站 `/root/.ssh/authorized_keys` 即可，
+不要再开密码登录。**被封了怎么办**：`ssh-autoban.sh` 10 分钟内失败 ≥10 次就 nftables 封 24h，
+解封 `nft list set inet autoban ssh4` → `nft delete element inet autoban ssh4 { <IP> }`；
+`ufw limit 22/tcp` 也会限速（30s 内 >6 次连接），等 30 秒即可。
 
 ---
 
@@ -322,7 +349,7 @@ client_overrides/
 1. 站点目录部署（首次全量，后续走 sync_clients）
 2. `mkdir -p /opt/brand-kit`：上传 `tools/apply_brand.sh` + `brand/<客户>/`
 3. 跑一遍 `bash /opt/brand-kit/tools/apply_brand.sh <客户>`，浏览器验证品牌
-4. 在 `sync_clients.py` 的 `CLIENTS` 里补齐该客户配置（host/凭据/site/brand/repo 路径）
+4. 在 `deploy_creds.py` 的 `_BASE` 里补 host/user/key（默认继承 `DEFAULT_KEY`），再在 `sync_clients.py` 的 `CLIENTS` 里补 site/brand/repo 路径
 
 ### B'. kelymi 初始化实战经验（供第四个客户参考）
 
@@ -738,7 +765,7 @@ curl -sL -o /dev/null -w '%{http_code}' '<authorize_url>'
 | kiss 回源口 | 111.90.150.230**:8080**（`kiss-cdn-origin.conf`，只放 /ai/ /hls/ /api/ /ws/，/admin/ 与 /storage/ 404） | — | Bunny zone `kisss-live`（含 HLS + /ai/ 静态资源） |
 
 - 四台站点路径均为 `/www/wwwroot/douyin/ai-girl-malaysia.com`，URL 前缀均为 `/ai/`
-- sugus 链路走 99.11 跳板（跳板上有 `n99_pull` key 直连 98.55），无需额外凭据
+- sugus 已改为**密钥直连**（本机 `~/.ssh/douyin_ops` 公钥已装在 98.55）；旧的 99.11 跳板 `n99_pull` 方式保留在服务器上但不再使用
 - 线上验证地址：`https://heygirl.live/ai/Home.html` ｜ `http://172.81.98.55/ai/Home.html` ｜ `https://kelymi.autos/ai/Home.html` ｜ **`https://kisss.ai/ai/Home.html`**（kiss 的 IP:80 是 404，别用）
 - kiss 的 JS/CSS/图片已改走 `https://kisss-live.b-cdn.net/ai/...`（HTML 与 /api/ /ws/ 仍同源）；关掉整个 CDN 只需删服务器上 `/opt/brand-kit/brand/kiss/cdn_assets.env` 再跑一次 apply_brand
 - heygirl 的 kit（`/opt/brand-kit`）除资产外还含 `brand/heygirl/assets/brand.js`：apply_brand 会**整文件覆盖** `js/brand.js` 并把引用版本刷成 `?v=$STAMP`。注意 `Home.html` 不引 brand.js，首页标题/字标只能靠静态替换 → **页面被覆盖后必须重跑 apply_brand**

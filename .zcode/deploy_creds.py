@@ -55,9 +55,6 @@ _BASE = {
     # 服务器内已装有本机公钥，可用 DEFAULT_KEY 直连；跳板场景见 sync_clients 的 "jump"
     "sugus": {"host": "172.81.98.55", "port": 22, "user": "root",
               "db": "zhibo", "db_user": "zhibo", "key": DEFAULT_KEY},
-    # 2026-11-20 新客户 w16.com，SSH 端口 20203（与 kiss 同段机房）
-    "w16": {"host": "101.99.80.144", "port": 20203, "user": "root",
-            "db": "live_platform", "db_user": "root"},
     "gpu166": {"host": "38.247.166.124", "port": 22, "user": "administrator", "key": DEFAULT_KEY},
     "upload_host": {"host": "155.103.194.69", "port": 22, "user": "root", "key": DEFAULT_KEY},
 }
