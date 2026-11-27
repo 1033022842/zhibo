@@ -1112,15 +1112,21 @@
 			}
 			function loadAll() {
 				var done = 0
+				var got = {}
+				// 并发拉取，但**按 CATS 固定顺序合并**：谁先回来谁先进会让 Trending 顺序随网络抖动，
+				// 首屏可能变成 anime/guys 的角色，和首页「新角色在最先」的观感不一致。
 				CATS.forEach(function (cat) {
 					loadCat(cat).then(function (r) {
-						merge(r.cat, r.list)
+						got[r.cat] = r.list
 					}).catch(function (e) {
 						failedCats++
 						try { console.warn('[fc] load failed: ' + cat + ' -> ' + (e && e.message)) } catch (_) {}
 					}).then(function () {
 						done++
-						if (done === CATS.length) afterLoad()
+						if (done === CATS.length) {
+							CATS.forEach(function (c) { if (got[c]) merge(c, got[c]) })
+							afterLoad()
+						}
 					})
 				})
 			}
