@@ -89,9 +89,10 @@
 			'#pfp-carousel .carousel-item>.' + VIDEO_CLASS + '{position:absolute;inset:0;width:100%;height:100%;' +
 			'object-fit:cover;object-position:center;opacity:0;transition:opacity .18s ease;pointer-events:none;z-index:2}' +
 			'#pfp-carousel .carousel-item.' + MODE_CLASS + '>.' + VIDEO_CLASS + '.is-on{opacity:1}' +
-			/* 右栏大图区的箭头：任何外部类/内联样式都不许把它们藏起来
-			   （html.fy-await-name 用父级 visibility:hidden 遮挡时，子级 visibility:visible 能反向生效） */
-			'#pfp-carousel #prevBtn,#pfp-carousel #nextBtn{display:block!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important}';
+			/* 右栏大图区的箭头：任何外部类/内联样式都不许把它们藏起来；
+			   z-index:20 是给动图覆盖层（z-index:2）让路——kiss 等站的构建里
+			   视频层压在箭头上方，看起来就像「播了动图按钮就没了」。 */
+			'#pfp-carousel #prevBtn,#pfp-carousel #nextBtn{display:block!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;z-index:20!important}';
 		(document.head || document.documentElement).appendChild(s);
 	}
 
