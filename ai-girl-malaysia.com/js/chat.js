@@ -110,7 +110,9 @@
                 var curImg = document.getElementById('chat-img')
                 var freshImg = String(info.image || '').split(',')[0]
                 var imgChanged = !!(curImg && freshImg && String(curImg.getAttribute('src') || '').split('?')[0] !== freshImg.split('?')[0])
-                if (!cur || cur.textContent !== info.title || imgChanged) paintPersona(info)
+                var infoText = String((document.getElementById('infomation') || {}).textContent || '').trim()
+                var descMissing = !infoText || isInternalPersonaText(infoText)
+                if (!cur || cur.textContent !== info.title || imgChanged || descMissing) paintPersona(info)
             }
         })
         // PC 端资料面板：默认展开（右侧人设区），并按用户上次的手动折叠选择恢复
@@ -2850,11 +2852,40 @@
         if ($active.length) $active.addClass('active')
     }
     // 只刷人设（名字/资料/轮播），不碰消息区——用于补人设时不打断已渲染的开场问候
+    // 结构化内部人设（Appearance/Personality/Scenario 等）只供模型使用，不能原样落到资料区。
+    // 这里只清洗 UI 文案，不改 info / 请求数据，避免影响模型上下文。
+    var lastPersonaDescRole = ''
+    function isInternalPersonaText(text) {
+        return /(^|\n)\s*(appearance|personality|speaking style|background|ethnicity|hobbies|relationship|body|scenario)\s*:/i.test(String(text || ''))
+    }
+    function displayPersonaDescription(info) {
+        var raw = String(info && info.description != null ? info.description : '')
+        var roleKey = String(info && info.id != null ? info.id : '')
+        // 只保留同一 role_key 下已经显示的短文；切角色时旧角色的文字一律不能带过来。
+        var shown = String($('#infomation').text() || '').trim()
+        var shownName = String($('#chat-name').text() || '').trim()
+        var wantName = String(info && info.title != null ? info.title : '').trim()
+        var sameDomRole = lastPersonaDescRole ? lastPersonaDescRole === roleKey : shownName === wantName
+        if (shown && shown.length <= 280 && !isInternalPersonaText(shown) && sameDomRole) return shown
+        if (!raw || !isInternalPersonaText(raw)) return raw
+        // home 角色以首页目录的短 tagline 为准；目录未到时宁可不显示，也不把内部提示露到屏幕。
+        try {
+            var hr = homeRoleFor(String(info && info.id || ''))
+            if (hr && hr.role) {
+                var tag = String(hr.role.tagline || '').trim()
+                if (tag && !isInternalPersonaText(tag)) return tag
+            }
+        } catch (e) {}
+        return ''
+    }
     function paintPersona(info) {
         if (!info) return
         var pictures = String(info.image || '').split(',')
+        // 先算资料文案（此时 #chat-name 还是旧角色），避免名字提前写入后把旧角色短文误当当前角色保留。
+        var description = displayPersonaDescription(info)
         $('#chat-name').html(info.title)
-        $('#infomation').html(info.description)
+        $('#infomation').text(description)
+        lastPersonaDescRole = String(info.id != null ? info.id : '')
         $('#occupation').html(info.occupation)
         $('#hobbies').html(info.hobbies)
         $('#relationship').html(info.relationship)
