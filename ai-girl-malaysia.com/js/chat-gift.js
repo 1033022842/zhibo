@@ -8,6 +8,7 @@
   var enabledCache = null     // 当前角色是否有素材
   var checkedKey = ''         // 已查询 enabled 的角色键
   var sending = false
+  var lastGiftRole = ''
 
   function token() {
     try { return localStorage.getItem('live_access_token') || '' } catch (e) { return '' }
@@ -61,6 +62,8 @@
     var rk = roleKey();
     // 游客也显示礼物按钮（点开后送礼时才引导登录），与 candy 一致：先看到能力，再要账号
     if (rk === '') { btn.style.display = 'none'; return }
+    // 切角色后旧角色的礼物按钮不能继续挂着，等新 key 的结果再决定显示
+    if (checkedKey !== rk) btn.style.display = 'none';
     if (giftsCache && checkedKey === rk) {
       btn.style.display = enabledCache && giftsCache.length ? 'flex' : 'none';
       return;
@@ -69,6 +72,8 @@
       .then(function (r) { return r.json() })
       .then(function (d) {
         if (!d || d.code !== '00000' || !d.data) return;
+        // 过期响应保护：弱网下角色已切走，旧角色的 enabled/礼物列表不能写回新按钮
+        if (rk !== roleKey()) return;
         giftsCache = d.data.gifts || [];
         enabledCache = !!d.data.enabled;
         checkedKey = rk;
@@ -411,8 +416,25 @@
   document.head.appendChild(css);
 
   function boot() { ensureButton() }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
+
+  /* SPA 切换会话不会重新 turbo:load：礼物按钮/缓存必须跟当前 URL 角色键走，
+     并把上一位角色的收礼视频列表清空，避免 chat.js 重建轮播时把旧视频补到新角色。 */
+  function watchGiftRole() {
+    lastGiftRole = roleKey()
+    setInterval(function () {
+      var rk = roleKey()
+      if (!rk || rk === lastGiftRole) return
+      lastGiftRole = rk
+      giftSlides = []
+      hidePanel()
+      var btn = document.getElementById('cg-gift-btn')
+      if (btn) btn.style.display = 'none'
+      refresh()
+    }, 500)
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { boot(); watchGiftRole() });
+  else { boot(); watchGiftRole() }
   document.addEventListener('turbo:load', function () { boot(); refresh() });
   // 切换会话后刷新按钮可见性
   document.addEventListener('click', function (e) {

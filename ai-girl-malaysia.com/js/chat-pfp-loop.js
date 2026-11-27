@@ -251,11 +251,43 @@
 	}
 
 	/* ---------- 数据 ---------- */
+	// 前端目录 alias 只是候选：只有后端 personaProfile 返回了同名角色，才允许用目录
+	// 封面/loop 补空。后端 00000 且 name 空/不一致时宁可保持静态，绝不猜成别人。
+	function catalogMedia(key, d) {
+		try {
+			var hit = window.__homeRoleFor && window.__homeRoleFor(key);
+			var name = hit && hit.role && String(hit.role.name || '').trim();
+			var got = String((d && d.name) || '').trim();
+			if (name && got && name === got) {
+				return { cover: hit.role.cover_url || '', loop: hit.role.loop_url || '' };
+			}
+		} catch (e) {}
+		return { cover: '', loop: '' };
+	}
+
+	function resetMedia() {
+		coverUrl = '';
+		loopUrl = '';
+		var v = firstItem() ? firstItem().querySelector('.' + VIDEO_CLASS) : null;
+		if (v) {
+			v.removeAttribute('data-src');
+			v.classList.remove('is-on');
+		}
+		stopVideo(true);
+	}
+
 	function applyPayload(res) {
 		var d = (res && res.data) || res || {};
+		var c = catalogMedia(roleKey, d);
 		coverUrl = typeof d.cover === 'string' ? d.cover : (d.cover_url || '');
 		loopUrl = typeof d.loop_url === 'string' ? d.loop_url : (d.loopUrl || '');
-		if (!loopUrl && mode === 'video') mode = 'photo';
+		if (!coverUrl) coverUrl = c.cover;
+		if (!loopUrl) loopUrl = c.loop;
+		if (!loopUrl) {
+			if (mode === 'video') mode = 'photo';
+			var v = firstItem() ? firstItem().querySelector('.' + VIDEO_CLASS) : null;
+			if (v) v.removeAttribute('data-src');
+		}
 		schedule(0);
 	}
 
@@ -276,18 +308,21 @@
 		ensureCss();
 		bindNav();
 		watch();
-		var tries = 0;
-		var timer = window.setInterval(function () {
-			tries++;
+		// 一直保留轻量键监测：用户可能在页面停留很久后再切会话，
+		// 不能 21 秒后停表，否则旧角色的 loop 会一直挂在新角色上。
+		(function tick() {
 			var k = currentRoleKey();
 			if (k && k !== roleKey) {
 				roleKey = k;
 				mode = 'photo';
+				// 先清掉上一位角色的 cover/loop，弱网下也不会把旧动图留到新角色头上
+				resetMedia();
+				schedule(0);
 				load(k);
 			}
 			sync();
-			if (tries > 30) window.clearInterval(timer);
-		}, 700);
+			window.setTimeout(tick, 1000);
+		})();
 		sync();
 	}
 

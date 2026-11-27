@@ -1027,6 +1027,27 @@
 				return u
 			}
 
+			/* 新版 48 个首页角色（id 88..135）一律用自身 canonical 键进 Chat。
+			   它们的 link_url 指向内容数字键，其中一部分正好与另一个真实首页角色同号
+			   （Alexandra 88→home-130=Sloane、Chelsea 99→home-133=Valentina），
+			   直接跟随会让一个 URL 代表两个人。旧角色/外站链接保持原样。 */
+			function isCanonHome(c) {
+				var n = parseInt(c && c.id, 10)
+				return n >= 88 && n <= 135
+			}
+			function chatHrefFor(c) {
+				if (!c) return './Chat.html'
+				if (isCanonHome(c)) return './Chat.html?id=' + encodeURIComponent('home-' + c.id)
+				var link = String(c.link_url || '')
+				return /Chat\.html/.test(link) ? link : ('./Chat.html?id=' + encodeURIComponent('home-' + c.id))
+			}
+			function chatEntryIdFor(c) {
+				if (!c) return ''
+				if (isCanonHome(c)) return 'home-' + c.id
+				var m = /id=home-(\d+)/.exec(String(c.link_url || ''))
+				return 'home-' + (m ? m[1] : c.id)
+			}
+
 			/* ---------- Hero 轮播：只展示图片，点击整张图跳转 ---------- */
 			function slideHtml(b, i) {
 				if (!b.cover_url) return ''
@@ -1048,7 +1069,7 @@
 				slides = b.slice(0, 10)
 				if (!slides.length && pool.length) {
 					slides = pool.slice(0, 5).map(function(c) {
-						return { cover_url: c.cover_url, link_url: c.link_url || './Girls.html' }
+						return { cover_url: c.cover_url, link_url: chatHrefFor(c) }
 					})
 				}
 				if (!slides.length) { dots.innerHTML = ''; return }
@@ -1303,7 +1324,7 @@
 				var glyph = tags.length
 					? '<div class="c-card-top"><span class="c-card-glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h7l10 10-7 7L3 11z"/><circle cx="7.5" cy="8.5" r=".75" fill="currentColor" stroke="none"/></svg><span>' + esc(tags[0]) + '</span></span></div>'
 					: ''
-				return '<li><a class="c-card' + cls + '" draggable="false" data-cid="' + esc(c.id) + '" href="' + esc(c.link_url && /Chat\.html/.test(c.link_url) ? c.link_url : ('./Chat.html?id=' + encodeURIComponent('home-' + c.id))) + '">' +
+				return '<li><a class="c-card' + cls + '" draggable="false" data-cid="' + esc(c.id) + '" href="' + esc(chatHrefFor(c)) + '">' +
 					cover +
 					loop +
 					prev +
@@ -1599,8 +1620,8 @@
 				var tags = Array.isArray(c.tags) ? c.tags : []
 				// 结构与 Explore 页写入的 pageList 一致，Chat.html 靠 ?id= 在 pageList 里取这条
 				var entry = {
-					// 用 link_url 里的 chat id（可能与该卡的 home_character id 不同），否则回退
-					id: 'home-' + ((c.link_url && /id=home-(\d+)/.exec(c.link_url) || [])[1] || c.id),
+					// 新版角色用自己的 canonical id；旧角色仍沿用 link_url 里的 chat id
+					id: chatEntryIdFor(c),
 					title: c.name || '',
 					image: fixUrl(c.cover_url) || '',
 					description: c.description || c.tagline || '',
@@ -1621,7 +1642,7 @@
 					list.unshift(entry)
 					localStorage.setItem('pageList', JSON.stringify(list))
 				} catch (e) {}
-				location.href = './Chat.html?id=' + encodeURIComponent(entry.id)
+				location.href = chatHrefFor(c)
 			}
 
 			// 左键点击卡片走 Chat.html（先写入会话数据）；Ctrl/中键仍走 href 新标签打开

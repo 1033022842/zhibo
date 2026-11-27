@@ -282,6 +282,88 @@
     function homeRoleMap() {
         return window.__homeRoleMap || (window.__homeRoleMap = {})
     }
+
+    // fyHomeAliasFix: 新版首页角色卡链接用 link_url 指向内容数字键（Victoria home-135 → Chat.html?id=home-159），
+    // 但角色目录只按自己的 id 建键，home-159 因此没有条目。这里只从同源、显式 Chat.html?id=home-N
+    // 的 link_url 建别名；home-N 已被真实角色占用时绝不覆盖（如 home-130 是 Sloane，不能变成 Alexandra），
+    // 同一目标被多行声明时视为冲突丢弃。别名只用于显示身份，URL 键仍是 home-159，剧情/礼物/会话不换人。
+    function homeAliasTarget(link) {
+        var u = String(link == null ? '' : link).trim()
+        if (!u || u.length > 500) return 0
+        // 外站、协议相对、反斜杠路径一律不认
+        if (/^[a-z][a-z0-9+.\-]*:/i.test(u) || u.indexOf('//') === 0 || u.indexOf('\\') !== -1) return 0
+        var hash = u.indexOf('#'); if (hash >= 0) u = u.slice(0, hash)
+        var q = u.indexOf('?'); if (q < 0) return 0
+        var path = u.slice(0, q)
+        if (path.indexOf('..') !== -1) return 0
+        var base = path.split('/').pop()
+        if (base.toLowerCase() !== 'chat.html') return 0
+        var query = u.slice(q + 1)
+        // id 只允许出现一次，重复参数说明配置冲突
+        var ids = query.match(/(^|&)id=/g)
+        if (!ids || ids.length !== 1) return 0
+        var m = /(?:^|&)id=([^&]*)/.exec(query)
+        if (!m) return 0
+        var v = m[1].replace(/\+/g, ' ')
+        try { v = decodeURIComponent(v) } catch (e) { return 0 }
+        var hm = /^home-(\d+)$/.exec(v.trim())
+        if (!hm) return 0
+        var n = parseInt(hm[1], 10)
+        return n > 0 ? n : 0
+    }
+
+    var homeAliasCache = null
+    var homeAliasCacheSize = -1
+    function homeAliasMap() {
+        var map = homeRoleMap()
+        var size = Object.keys(map).length
+        if (homeAliasCache && homeAliasCacheSize === size) return homeAliasCache
+        var out = {}, dup = {}
+        for (var key in map) {
+            if (!Object.prototype.hasOwnProperty.call(map, key)) continue
+            var c = map[key]
+            if (!c) continue
+            var target = homeAliasTarget(c.link_url)
+            if (!target) continue
+            var tkey = 'home-' + target
+            if (tkey === key) continue
+            // 真实角色行优先：目标键已有目录条目时，别名不能改指别人
+            if (map[tkey]) continue
+            if (out[tkey] && out[tkey] !== key) dup[tkey] = 1
+            else out[tkey] = key
+        }
+        for (var d in dup) { if (Object.prototype.hasOwnProperty.call(dup, d)) delete out[d] }
+        homeAliasCache = out
+        homeAliasCacheSize = size
+        return out
+    }
+
+    function homeRoleFor(id) {
+        id = String(id || '')
+        if (!/^home-\d+$/.test(id)) return null
+        var map = homeRoleMap()
+        if (map[id]) return { id: id, canonical: id, role: map[id], viaAlias: false }
+        var owner = homeAliasMap()[id]
+        if (!owner || !map[owner]) return null
+        return { id: id, canonical: owner, role: map[owner], viaAlias: true }
+    }
+
+    // 供 profile-scenario / pfp-loop 读取同一条 alias 结果，避免它们各自猜数字
+    window.__homeRoleFor = homeRoleFor
+
+    function homePersonaItem(id, hr) {
+        return {
+            id: id,
+            title: hr.name || '',
+            image: hr.cover_url || '',
+            description: hr.description || hr.tagline || '',
+            time: '',
+            age: hr.age || '',
+            hobbies: (hr.tags || []).join(', '),
+            occupation: '', relationship: '', body: '', ethnicity: '',
+            messageList: []
+        }
+    }
     function loadHomeRoles(cb) {
         if (cb) homeRolesCbs.push(cb)
         if (homeRolesLoading) return
@@ -295,7 +377,7 @@
                 .then(function (r) { return r.json() })
                 .then(function (d) {
                     var list = (d && d.code === '00000' && d.data && Array.isArray(d.data.list)) ? d.data.list : []
-                    list.forEach(function (c) { if (c && c.id) map['home-' + c.id] = c })
+                    list.forEach(function (c) { if (c && c.id) { map['home-' + c.id] = c; homeAliasCache = null } })
                     if (++done === cats.length) { homeRolesLoading = false; flushHomeRoles() }
                 })
                 .catch(function () { if (++done === cats.length) { homeRolesLoading = false; flushHomeRoles() } })
@@ -336,19 +418,9 @@
         if (id === '') return null
         // home-N 优先走服务端首页角色目录：convItems/pageList 里可能存着早前数字撞号写入的错误条目
         if (/^home-\d+$/.test(id)) {
-            var hr0 = homeRoleMap()[id]
-            if (hr0) {
-                var it0 = {
-                    id: id,
-                    title: hr0.name || '',
-                    image: hr0.cover_url || '',
-                    description: hr0.description || hr0.tagline || '',
-                    time: '',
-                    age: hr0.age || '',
-                    hobbies: (hr0.tags || []).join(', '),
-                    occupation: '', relationship: '', body: '', ethnicity: '',
-                    messageList: []
-                }
+            var hrf0 = homeRoleFor(id)
+            if (hrf0) {
+                var it0 = homePersonaItem(id, hrf0.role)
                 convItems[id] = it0
                 return it0
             }
@@ -363,19 +435,11 @@
         //    绝不能拿数字 N 去 pageList 里撞——数字 id 是平台内容角色（lp_ai_content）的命名空间，
         //    两套 id 大量同号（如 home-54=Alice Bloom vs 内容表 54=Grace），撞上就会显示成别人的角色
         if (/^home-\d+$/.test(id)) {
-            var hr = homeRoleMap()[id]
-            if (hr) {
-                return {
-                    id: id,
-                    title: hr.name || '',
-                    image: hr.cover_url || '',
-                    description: hr.description || hr.tagline || '',
-                    time: '',
-                    age: hr.age || '',
-                    hobbies: (hr.tags || []).join(', '),
-                    occupation: '', relationship: '', body: '', ethnicity: '',
-                    messageList: []
-                }
+            var hrf = homeRoleFor(id)
+            if (hrf) {
+                var itf = homePersonaItem(id, hrf.role)
+                convItems[id] = itf
+                return itf
             }
         }
         return emptyConv(id)
@@ -2838,10 +2902,10 @@
         // fyHomeRoleFix: home-N 的名字/封面以 lp_home_character 目录为准，
         // 否则接口按 lp_ai_content 同号返回会串成另一个角色（如 home-88 → Alexandra）
         try {
-            var hr0 = homeRoleMap()[String(info.id || '')]
-            if (hr0 && hr0.name) {
-                info.title = hr0.name
-                if (hr0.cover_url) info.image = hr0.cover_url
+            var hrf = homeRoleFor(String(info.id || ''))
+            if (hrf && hrf.role && hrf.role.name) {
+                info.title = hrf.role.name
+                if (hrf.role.cover_url) info.image = hrf.role.cover_url
             }
         } catch (e0) {}
         try { (window.__chatTrace = window.__chatTrace || []).push('getDetail id=' + String(info.id) + ' title=' + String(info.title)) } catch (e) {}
@@ -3048,14 +3112,11 @@
         if (!src) {
             var mHome = /^home-(\d+)$/.exec(activeConvId)
             if (mHome) {
-                // 数字 N 在 pageList 里撞号（同号平台内容角色）——改用服务端首页角色目录
-                var hrSrc = homeRoleMap()[activeConvId]
-                if (hrSrc) {
-                    src = { title: hrSrc.name || '', cover_url: hrSrc.cover_url || '', description: hrSrc.description || hrSrc.tagline || '' }
-                } else {
-                    for (var k = 0; k < (local || []).length; k++) {
-                        if (String(local[k] && local[k].id) === mHome[1]) { src = local[k]; break }
-                    }
+                // 数字 N 在 pageList 里撞号（同号平台内容角色）——只认首页目录/已验证别名，
+                // 绝不回退 pageList 的数字键，否则 home-159 会串成内容表 159 的另一个角色
+                var hrfSrc = homeRoleFor(activeConvId)
+                if (hrfSrc) {
+                    src = { title: hrfSrc.role.name || '', cover_url: hrfSrc.role.cover_url || '', description: hrfSrc.role.description || hrfSrc.role.tagline || '' }
                 }
             }
         }

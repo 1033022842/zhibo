@@ -8,6 +8,9 @@
   var CSS_ID = 'fyScenarioCss';
   var BLOCK_ID = 'fy-scenario';
   var apiBase = '/api/live';
+  var lastRoleKey = '';
+  var loadSeq = 0;
+  var loadingKey = '';
 
   function urlRoleKey() {
     try {
@@ -59,6 +62,38 @@
     return turbo;
   }
 
+  function clearRoleBlocks() {
+    var old = document.getElementById(BLOCK_ID);
+    if (old) old.remove();
+    var chips = document.querySelectorAll('.fy-profile-meta');
+    for (var i = 0; i < chips.length; i++) chips[i].remove();
+  }
+
+  // 后台生成用的结构化提示串（Appearance: / Personality: ...）不能当 Scenario 或简介展示
+  function isPromptText(text) {
+    return /(^|\n)\s*(appearance|personality|speaking style|background|ethnicity|hobbies|relationship|body|scenario)\s*:/i.test(String(text || ''));
+  }
+
+  function normalizeScenario(text) {
+    var t = String(text || '').trim();
+    t = t.replace(/^\s*scenario\s*:\s*/i, '');
+    if (!t || isPromptText(t)) return '';
+    return t;
+  }
+
+  // alias 键（home-159）必须由后端返回同名角色才认：name 空/不一致时整包丢弃，
+  // 防止后端 00000 空资料或精确行串号时把 candidate 的资料画到当前角色上。
+  function aliasVerified(d, key) {
+    if (!d) return false;
+    try {
+      var hit = window.__homeRoleFor && window.__homeRoleFor(key);
+      if (!hit || !hit.viaAlias) return true;
+      var expected = String(hit.role && hit.role.name || '').trim();
+      var got = String(d.name || '').trim();
+      return !!expected && got === expected;
+    } catch (e) { return false; }
+  }
+
   function fillBasics(d) {
     // 面板里已有静态占位（#age / #ethnicity / #hobbies / #relationship），有真实值就覆盖
     var set = function (id, v) {
@@ -89,9 +124,9 @@
   }
 
   function renderScenario(root, text) {
-    if (!text) return;
     var old = document.getElementById(BLOCK_ID);
     if (old) old.remove();
+    if (!text) return;
     var wrap = document.createElement('div');
     wrap.className = 'fy-scenario';
     wrap.id = BLOCK_ID;
@@ -215,7 +250,15 @@
       var nameEl = document.getElementById('name');
       if (name && nameEl && nameEl.textContent.trim() !== name) nameEl.textContent = name;
       var descEl = document.getElementById('infomation');
-      if (d.description && descEl && descEl.textContent.trim() !== d.description.trim()) descEl.textContent = d.description;
+      var desc = String(d.description || '').trim();
+      if (isPromptText(desc)) {
+        // 服务端没给可读简介时用目录 tagline，别把整段 Appearance 原样铺到右栏
+        try {
+          var hrf = window.__homeRoleFor && window.__homeRoleFor(key);
+          desc = (hrf && hrf.role && String(hrf.role.tagline || '').trim()) || '';
+        } catch (e) { desc = ''; }
+      }
+      if (desc && descEl && descEl.textContent.trim() !== desc) descEl.textContent = desc;
       tries += 1;
       if (tries < 4) setTimeout(apply, 700);
     };
@@ -230,23 +273,34 @@
       return;
     }
     var url = apiBase + '/personaProfile?role_key=' + encodeURIComponent(key);
+    var seq = ++loadSeq;
+    loadingKey = key;
     fetch(url, { headers: { 'Accept': 'application/json' } })
       .then(function (r) { return r.json(); })
       .then(function (res) {
         // 过期响应保护：弱网下用户已切到别的角色时，旧角色的名字/封面/简介/Scenario
         // 不允许再刷到当前面板（home-N 与数字 N 同号，串一次就是另一个人的资料）
-        if (currentRoleKey() !== key) return;
+        if (seq !== loadSeq || currentRoleKey() !== key) return;
         var d = (res && res.data) || null;
-        if (!d) return;
         var root = panelRoot();
         if (!root) return;
         injectCss();
-        fillBasics(d);
-        renderChips(root, d);
-        renderScenario(root, (d.scenario || '').trim());
-        syncHeader(d, key);
-        lockActiveList(key);
-        guardHeader(d, key);
+        if (!aliasVerified(d, key)) {
+          renderScenario(root, '');
+          loadingKey = '';
+          return;
+        }
+        if (d) {
+          fillBasics(d);
+          renderChips(root, d);
+          var scenario = normalizeScenario(d.scenario);
+          // 同一角色刷新拿不到剧情时也要拿走旧块，绝不留下上一个人的 Scenario
+          renderScenario(root, scenario);
+          syncHeader(d, key);
+          lockActiveList(key);
+          guardHeader(d, key);
+        }
+        loadingKey = '';
       })
       .catch(function () {
         // 面板资料失败不影响聊天；但遮罩要继续挡着静态默认角色会变成「空白页」，
@@ -255,10 +309,23 @@
       });
   }
 
+  function watchRole() {
+    lastRoleKey = currentRoleKey();
+    setInterval(function () {
+      var key = currentRoleKey();
+      if (!key || key === lastRoleKey) return;
+      // 会话列表 SPA 切换：先撤掉上一位角色的剧情/胶囊，再按新 key 取资料
+      lastRoleKey = key;
+      clearRoleBlocks();
+      load();
+    }, 350);
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', load);
+    document.addEventListener('DOMContentLoaded', function () { load(); watchRole(); });
   } else {
     load();
+    watchRole();
   }
   // 弱网/首屏时序兜底：面板可能晚于脚本渲染
   window.addEventListener('load', function () { setTimeout(load, 600); });
