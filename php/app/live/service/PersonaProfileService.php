@@ -89,6 +89,50 @@ final class PersonaProfileService
     }
 
     /**
+     * 从 link_url 的 content=<数字> 取显式内容 id。
+     *
+     * 只在站内相对 Chat.html、content 出现一次、值在 1..100000 时生效；否则返回 0。
+     */
+    public static function explicitContentId(?string $linkUrl): int
+    {
+        $link = trim((string) $linkUrl);
+        if ($link === '' || strlen($link) > 500) {
+            return 0;
+        }
+        // 协议、协议相对 //host、反斜杠路径都算站外（与 linkContentId 一致）
+        if (preg_match('~^[a-z][a-z0-9+.\-]*:~i', $link) === 1 || strpos($link, '//') === 0 || strpos($link, '\\') !== false) {
+            return 0;
+        }
+        $path = (string) parse_url($link, PHP_URL_PATH);
+        if ($path === '' || strpos($path, '..') !== false || strcasecmp(basename($path), 'Chat.html') !== 0) {
+            return 0;
+        }
+        $query = (string) parse_url($link, PHP_URL_QUERY);
+        if ($query === '') {
+            return 0;
+        }
+        // content 只能出现一次，重复参数视为配置冲突
+        if (preg_match_all('/(?:^|&)content=/', $query) !== 1) {
+            return 0;
+        }
+        parse_str($query, $q);
+        if (!isset($q['content']) || !is_string($q['content']) || preg_match('/^\d+$/', $q['content']) !== 1) {
+            return 0;
+        }
+        $cid = (int) $q['content'];
+        return ($cid > 0 && $cid <= 100000) ? $cid : 0;
+    }
+
+    /**
+     * 角色内容引用：优先显式 content=<N>，否则回退旧的 home-N 数字语义。
+     */
+    public static function contentRef(?string $linkUrl): int
+    {
+        $explicit = self::explicitContentId($linkUrl);
+        return $explicit > 0 ? $explicit : self::linkContentId($linkUrl);
+    }
+
+    /**
      * 统一解析 home-N：真实行优先（含禁用占位）→ link_url 显式别名。
      *
      * 别名必须同时通过内容核证（内容行 id=别名、status=1、title 与首页 name
@@ -122,7 +166,7 @@ final class PersonaProfileService
             if ((int) ($exact['status'] ?? 0) !== 1) {
                 return $empty;
             }
-            $cid     = self::linkContentId((string) ($exact['link_url'] ?? ''));
+            $cid     = self::contentRef((string) ($exact['link_url'] ?? ''));
             $content = ($cid > 0 && $contentLookup !== null) ? $contentLookup($cid) : null;
             return [
                 'key' => 'home-' . $keyId, 'id' => $keyId, 'row' => $exact,
@@ -134,9 +178,10 @@ final class PersonaProfileService
         if ($hit === null) {
             return $empty;
         }
-        $cid     = self::linkContentId((string) ($hit['link_url'] ?? ''));
+        $cid     = self::contentRef((string) ($hit['link_url'] ?? ''));
         $content = ($cid > 0 && $contentLookup !== null) ? $contentLookup($cid) : null;
         // 未核证的别名不改变身份：内容必须存在、启用、id 对得上且 title 与首页名一致
+        // content=<N> 显式绑定的行，其内容 id 就是旧深链使用的别名（home-N 里的 N），$cid 与 $keyId 语义仍成立
         if ($cid !== $keyId || !self::isVerifiedContent($hit, $content)) {
             return $empty;
         }
@@ -157,7 +202,7 @@ final class PersonaProfileService
         if ($contentRow === null) {
             return false;
         }
-        $cid = self::linkContentId((string) ($homeRow['link_url'] ?? ''));
+        $cid = self::contentRef((string) ($homeRow['link_url'] ?? ''));
         return $cid > 0
             && (int) ($contentRow['id'] ?? 0) === $cid
             && (int) ($contentRow['status'] ?? 0) === 1
@@ -171,7 +216,7 @@ final class PersonaProfileService
      *  - 任何真实行（含禁用行）占用 id=N 时，N 是角色键而不是别名，直接不解析；
      *  - 声明该别名的行必须唯一，重复即冲突；
      *  - 目标行必须 status=1；
-     *  - 只接受本地 Chat.html?id=home-N（见 linkContentId）。
+     *  - 只接受本地 Chat.html?id=home-N（见 linkContentId）或 content=N（见 explicitContentId）。
      *
      * @param array<int, array<string, mixed>> $rows 首页角色行（含 status / link_url）
      * @return array<string, mixed>|null
@@ -190,7 +235,8 @@ final class PersonaProfileService
                 // 静态键被真实角色（启用或禁用）占用，别名不能改指别人
                 return null;
             }
-            if (self::linkContentId((string) ($row['link_url'] ?? '')) === $aliasId) {
+            // 旧键可能来自导航 id（home-N），也可能来自显式内容绑定（content=N）
+            if (self::linkContentId((string) ($row['link_url'] ?? '')) === $aliasId || self::explicitContentId((string) ($row['link_url'] ?? '')) === $aliasId) {
                 $candidates[] = $row;
             }
         }

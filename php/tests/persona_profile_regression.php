@@ -305,5 +305,123 @@ PersonaProfileService::mergeVerifiedContent($cd, $homeVictoria, $contentDecoded)
 eq('数组 personality：年龄补齐', '30', $cd['age']);
 eq('数组 personality：场景补齐', 'Boardroom heat', $cd['scenario']);
 
+echo "[15] 迁移格式：id=home-<自己>&content=<内容> 显式绑定\n";
+/** 迁移后的 Alexandra：导航键是自己的 130，内容绑定 126（原 home-130 曾被 Sloane 占用） */
+$homeAlexandra = [
+    'id'          => 130,
+    'name'        => 'Alexandra',
+    'age'         => '26',
+    'tagline'     => 'Cold marble, warm intentions',
+    'description' => "Appearance:\nNavy suit, sharp bob.",
+    'cover_url'   => '/storage/home_character/alexandra.jpg',
+    'link_url'    => './Chat.html?id=home-130&content=126',
+    'status'      => 1,
+];
+$contentAlexandra = [
+    'id'          => 126,
+    'title'       => 'Alexandra',
+    'description' => 'Alexandra runs the gallery and knows exactly what you came for.',
+    'cover_url'   => '/storage/ai_media/Alexandra/cover.jpg',
+    'personality' => json_encode([
+        '年龄' => '29',
+        '场景' => 'After-hours gallery tour, lights already off.',
+    ], JSON_UNESCAPED_UNICODE),
+    'status'      => 1,
+];
+$homeVictoriaMigrated = $homeVictoria;
+$homeVictoriaMigrated['link_url'] = './Chat.html?id=home-135&content=159';
+/** 旧格式 Chelsea：link 里没有 content，语义仍是「home-133 = 内容 133」 */
+$homeChelseaLegacy = [
+    'id'          => 99,
+    'name'        => 'Chelsea',
+    'age'         => '24',
+    'tagline'     => 'Closet confessions',
+    'description' => "Appearance:\nPurple lace in the walk-in closet.",
+    'cover_url'   => '/storage/home_character/chelsea.jpg',
+    'link_url'    => './Chat.html?id=home-133',
+    'status'      => 1,
+];
+$contentChelsea133 = [
+    'id'          => 133,
+    'title'       => 'Chelsea',
+    'description' => 'Chelsea pulls you into the walk-in closet.',
+    'cover_url'   => '/storage/ai_media/Chelsea/cover.jpg',
+    'personality' => json_encode(['年龄' => '25', '场景' => 'Walk-in closet, door closed.'], JSON_UNESCAPED_UNICODE),
+    'status'      => 1,
+];
+$contentByMigrated = [126 => $contentAlexandra, 133 => $contentChelsea133, 159 => $contentVictoria];
+$lookupMigrated = static function (int $id) use ($contentByMigrated): ?array {
+    return $contentByMigrated[$id] ?? null;
+};
+
+eq('explicitContentId 取 content', 126, PersonaProfileService::explicitContentId('./Chat.html?id=home-130&content=126'));
+eq('explicitContentId 无 content 返回 0', 0, PersonaProfileService::explicitContentId('./Chat.html?id=home-130'));
+eq('linkContentId 只认导航 id', 130, PersonaProfileService::linkContentId('./Chat.html?id=home-130&content=126'));
+check('linkContentId 不再把内容 id 当导航 id', PersonaProfileService::linkContentId('./Chat.html?id=home-130&content=126') !== 126);
+eq('contentRef 优先 content', 126, PersonaProfileService::contentRef('./Chat.html?id=home-130&content=126'));
+eq('contentRef 回退旧 home-N', 133, PersonaProfileService::contentRef('./Chat.html?id=home-133'));
+eq('contentRef 非 Chat.html 为 0', 0, PersonaProfileService::contentRef('./Girls.html?content=126'));
+
+$alexandraIdentity = PersonaProfileService::resolveHomeIdentity([$homeAlexandra, $homeVictoriaMigrated], 130, $lookupMigrated);
+eq('home-130 解析到真实行自己', 130, (int) $alexandraIdentity['id']);
+eq('home-130 的名字是 Alexandra', 'Alexandra', (string) ($alexandraIdentity['row']['name'] ?? ''));
+eq('home-130 的 key 是自己的键', 'home-130', $alexandraIdentity['key']);
+eq('home-130 的内容来自 content=126', 126, (int) $alexandraIdentity['content_id']);
+eq('home-130 不是别名', false, $alexandraIdentity['via_alias']);
+$ap = PersonaProfileService::blankProfile('home-130');
+PersonaProfileService::applyHomeRow($ap, $alexandraIdentity['row']);
+PersonaProfileService::mergeVerifiedContent($ap, $alexandraIdentity['row'], $alexandraIdentity['content']);
+eq('迁移行：name 保持 Alexandra', 'Alexandra', $ap['name']);
+eq('迁移行：age 用内容 126', '29', $ap['age']);
+eq('迁移行：scenario 用内容 126', 'After-hours gallery tour, lights already off.', $ap['scenario']);
+eq('迁移行：简介用内容 126', 'Alexandra runs the gallery and knows exactly what you came for.', $ap['description']);
+eq('迁移行：封面仍用首页行', '/storage/home_character/alexandra.jpg', $ap['cover']);
+
+$victoriaMigrated = PersonaProfileService::resolveHomeIdentity([$homeAlexandra, $homeVictoriaMigrated], 159, $lookupMigrated);
+eq('旧深链 home-159 解析到 Victoria 135', 135, (int) $victoriaMigrated['id']);
+eq('旧深链 home-159 的 key 是 home-135', 'home-135', $victoriaMigrated['key']);
+eq('旧深链 home-159 标记 via_alias', true, $victoriaMigrated['via_alias']);
+eq('旧深链 home-159 内容仍是 159', 159, (int) $victoriaMigrated['content_id']);
+eq('旧深链 home-159 内容 title 一致', 'Victoria', (string) ($victoriaMigrated['content']['title'] ?? ''));
+
+echo "[16] content=<N> 冲突时不解析\n";
+$conflictRows = [
+    ['id' => 88, 'name' => 'Alexandra', 'link_url' => './Chat.html?id=home-88&content=130', 'status' => 1],
+    ['id' => 99, 'name' => 'Chelsea', 'link_url' => './Chat.html?id=home-99&content=130', 'status' => 1],
+];
+eq('两行声明 content=130：别名冲突', null, PersonaProfileService::resolveHomeAlias($conflictRows, 130));
+$conflictIdentity = PersonaProfileService::resolveHomeIdentity($conflictRows, 130, $lookupMigrated);
+eq('冲突时 home-130 无身份', null, $conflictIdentity['row']);
+eq('冲突时 key 原样保留', 'home-130', $conflictIdentity['key']);
+eq('冲突时 content_id 为 0', 0, (int) $conflictIdentity['content_id']);
+
+echo "[17] 旧格式（无 content）行为不变\n";
+eq('旧格式 explicitContentId 为 0', 0, PersonaProfileService::explicitContentId('./Chat.html?id=home-133'));
+eq('旧格式 contentRef 仍是导航数字 133', 133, PersonaProfileService::contentRef('./Chat.html?id=home-133'));
+$oldSelf = PersonaProfileService::resolveHomeIdentity([$homeChelseaLegacy], 99, $lookupMigrated);
+eq('home-99 仍命中自己', 99, (int) $oldSelf['id']);
+eq('home-99 内容仍是 133', 133, (int) $oldSelf['content_id']);
+$oldAlias = PersonaProfileService::resolveHomeIdentity([$homeChelseaLegacy], 133, $lookupMigrated);
+eq('旧深链 home-133 仍解析到 Chelsea 99', 99, (int) $oldAlias['id']);
+eq('旧深链 home-133 标记 via_alias', true, $oldAlias['via_alias']);
+eq('旧深链 home-133 内容 133 核证通过', 'Chelsea', (string) ($oldAlias['content']['title'] ?? ''));
+
+echo "[18] explicitContentId 安全边界\n";
+eq('非数字 content', 0, PersonaProfileService::explicitContentId('./Chat.html?id=home-1&content=abc'));
+eq('content=0', 0, PersonaProfileService::explicitContentId('./Chat.html?id=home-1&content=0'));
+eq('重复 content 参数', 0, PersonaProfileService::explicitContentId('./Chat.html?content=1&content=2'));
+eq('外站绝对 URL', 0, PersonaProfileService::explicitContentId('https://heygirl.live/Chat.html?id=home-1&content=126'));
+eq('协议相对 URL', 0, PersonaProfileService::explicitContentId('//evil.example/Chat.html?content=126'));
+eq('反斜杠路径', 0, PersonaProfileService::explicitContentId('.\\Chat.html?content=126'));
+eq('路径穿越', 0, PersonaProfileService::explicitContentId('./../Chat.html?content=126'));
+eq('非 Chat.html', 0, PersonaProfileService::explicitContentId('./Girls.html?content=126'));
+eq('空 link_url', 0, PersonaProfileService::explicitContentId(''));
+eq('超过 500 字符', 0, PersonaProfileService::explicitContentId('./Chat.html?content=126&pad=' . str_repeat('a', 500)));
+eq('上限 100000 生效', 100000, PersonaProfileService::explicitContentId('./Chat.html?content=100000'));
+eq('超过 100000 不算', 0, PersonaProfileService::explicitContentId('./Chat.html?content=100001'));
+eq('content 在 id 之前也认', 126, PersonaProfileService::explicitContentId('./Chat.html?content=126&id=home-88'));
+eq('只有 content 也认（导航 id 缺省）', 126, PersonaProfileService::explicitContentId('./Chat.html?content=126'));
+eq('大小写 CHAT.HTML 也认', 126, PersonaProfileService::explicitContentId('./CHAT.HTML?content=126'));
+
 echo "\n{$pass} passed, {$fail} failed\n";
 exit($fail === 0 ? 0 : 1);

@@ -285,10 +285,13 @@
         return window.__homeRoleMap || (window.__homeRoleMap = {})
     }
 
-    // fyHomeAliasFix: 新版首页角色卡链接用 link_url 指向内容数字键（Victoria home-135 → Chat.html?id=home-159），
-    // 但角色目录只按自己的 id 建键，home-159 因此没有条目。这里只从同源、显式 Chat.html?id=home-N
-    // 的 link_url 建别名；home-N 已被真实角色占用时绝不覆盖（如 home-130 是 Sloane，不能变成 Alexandra），
-    // 同一目标被多行声明时视为冲突丢弃。别名只用于显示身份，URL 键仍是 home-159，剧情/礼物/会话不换人。
+    // fyHomeAliasFix: 首页角色卡链接的迁移格式是 ./Chat.html?id=home-<自己的 id>&content=<内容 id>
+    //   - id=home-<自己的 id> 永远指向本行（导航键不会撞上别人的首页 id）；
+    //   - content=<内容 id> 显式声明剧情/属性来自哪条 lp_ai_content，别名键就取这个 content。
+    // 仍兼容旧格式 ?id=home-N（无 content）：此时别名键回退为 N，即旧的内容数字语义。
+    // 只从同源、显式 Chat.html 的相对 link_url 建别名；home-N 已被真实角色占用时绝不覆盖
+    // （如 home-130 是 Sloane，不能变成 Alexandra），同一目标被多行声明时视为冲突丢弃。
+    // 别名只用于显示身份，URL 键仍是导航键，剧情/礼物/会话不换人。
     function homeAliasTarget(link) {
         var u = String(link == null ? '' : link).trim()
         if (!u || u.length > 500) return 0
@@ -301,6 +304,16 @@
         var base = path.split('/').pop()
         if (base.toLowerCase() !== 'chat.html') return 0
         var query = u.slice(q + 1)
+        // content 只能出现一次；有 content 时优先用它做别名键（导航 id 只是本行自己的键）
+        var contents = query.match(/(^|&)content=/g)
+        if (contents && contents.length > 1) return 0
+        if (contents && contents.length === 1) {
+            var cm = /(?:^|&)content=([^&]*)/.exec(query)
+            if (!cm || !/^\d+$/.test(cm[1])) return 0
+            var cid = parseInt(cm[1], 10)
+            return cid > 0 && cid <= 100000 ? cid : 0
+        }
+        // 无 content：回退旧格式 id=home-N（N 当时就是内容数字键）
         // id 只允许出现一次，重复参数说明配置冲突
         var ids = query.match(/(^|&)id=/g)
         if (!ids || ids.length !== 1) return 0
