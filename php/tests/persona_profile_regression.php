@@ -127,5 +127,183 @@ $badJson = PersonaProfileService::blankProfile('8');
 PersonaProfileService::applyContentRow($badJson, ['title' => 'Bad', 'personality' => '{not json']);
 eq('坏 JSON 不写入属性', '', $badJson['age']);
 
+echo "[7] link_url 只认本地 Chat.html?id=home-N\n";
+eq('相对路径别名', 159, PersonaProfileService::linkContentId('./Chat.html?id=home-159'));
+eq('根路径别名', 137, PersonaProfileService::linkContentId('/Chat.html?id=home-137'));
+eq('带其它参数', 155, PersonaProfileService::linkContentId('./Chat.html?foo=1&id=home-155'));
+eq('外站绝对 URL 不算', 0, PersonaProfileService::linkContentId('https://heygirl.live/Chat.html?id=home-159'));
+eq('协议相对 URL 不算', 0, PersonaProfileService::linkContentId('//evil.example/Chat.html?id=home-159'));
+eq('非 Chat.html 不算', 0, PersonaProfileService::linkContentId('./Girls.html'));
+eq('纯数字 id 不算别名', 0, PersonaProfileService::linkContentId('./Chat.html?id=159'));
+eq('重复 id 参数算冲突', 0, PersonaProfileService::linkContentId('./Chat.html?id=home-1&id=home-2'));
+eq('空 link_url', 0, PersonaProfileService::linkContentId(''));
+
+/** 模拟 lp_home_character：Victoria canonical 135，link 显式指向 home-159 */
+$homeVictoria = [
+    'id'          => 135,
+    'name'        => 'Victoria',
+    'age'         => '27',
+    'tagline'     => 'Boardroom heat',
+    'description' => "Appearance:\nRed suit, black waves, red lips.\n\nPersonality:\nDecisive, high standards.\n\nSpeaking style:\nShort and clear.",
+    'cover_url'   => '/storage/home_character/victoria.jpg',
+    'link_url'    => './Chat.html?id=home-159',
+    'status'      => 1,
+];
+
+/** Chelsea canonical 99，link 指向 home-137（该数字不是真实 home 行） */
+$homeChelseaAlias = [
+    'id'          => 99,
+    'name'        => 'Chelsea',
+    'age'         => '24',
+    'tagline'     => 'Closet confessions',
+    'description' => "Appearance:\nPurple lace in the walk-in closet.",
+    'cover_url'   => '/storage/home_character/chelsea.jpg',
+    'link_url'    => './Chat.html?id=home-137',
+    'status'      => 1,
+];
+
+echo "[8] home 别名解析：唯一、启用、真实 id 占用优先\n";
+$rows = [$homeVictoria, $homeChelseaAlias];
+eq('home-159 → Victoria 135', 135, (int) PersonaProfileService::resolveHomeAlias($rows, 159)['id']);
+eq('home-137 → Chelsea 99', 99, (int) PersonaProfileService::resolveHomeAlias($rows, 137)['id']);
+eq('没人声明的 155 保持空', null, PersonaProfileService::resolveHomeAlias($rows, 155));
+$occupied = $rows;
+$occupied[] = ['id' => 159, 'name' => 'RealRow', 'link_url' => '', 'status' => 0];
+eq('真实行占用 159（含禁用）不解析', null, PersonaProfileService::resolveHomeAlias($occupied, 159));
+$disabled = [$homeVictoria];
+$disabled[0]['status'] = 0;
+eq('别名目标的 home 行禁用则不解析', null, PersonaProfileService::resolveHomeAlias($disabled, 159));
+$dup = $rows;
+$dup[] = ['id' => 140, 'name' => 'Dupe', 'link_url' => './Chat.html?id=home-159', 'status' => 1];
+eq('重复声明同一别名算冲突', null, PersonaProfileService::resolveHomeAlias($dup, 159));
+
+echo "[9] 已验证内容补剧情/简介，身份仍用 Home\n";
+$contentVictoria = [
+    'id'          => 159,
+    'title'       => 'Victoria',
+    'description' => 'A powerful digital host in a red suit, signing documents',
+    'cover_url'   => '/storage/ai_media/Victoria/cover.jpg',
+    'personality' => json_encode([
+        '年龄' => '30',
+        '族裔' => 'East Asian',
+        '性格' => 'Decisive',
+        '爱好' => 'Night meetings',
+        '关系' => 'Brand owner',
+        '场景' => 'You wanted this meeting. Justify it.',
+    ], JSON_UNESCAPED_UNICODE),
+    'status'      => 1,
+];
+$vp = PersonaProfileService::blankProfile('home-159');
+PersonaProfileService::applyHomeRow($vp, $homeVictoria);
+PersonaProfileService::mergeVerifiedContent($vp, $homeVictoria, $contentVictoria);
+eq('name 保持 Victoria', 'Victoria', $vp['name']);
+eq('age 用内容属性', '30', $vp['age']);
+eq('scenario 由内容补齐', 'You wanted this meeting. Justify it.', $vp['scenario']);
+eq('简介用内容短简介', $contentVictoria['description'], $vp['description']);
+eq('封面保持 Home', '/storage/home_character/victoria.jpg', $vp['cover']);
+eq('动图保持 Home', '/storage/ai_media/Victoria/loop.mp4', $vp['loop_url']);
+check('不出现 Appearance 提示串', strpos(json_encode($vp, JSON_UNESCAPED_UNICODE), 'Appearance') === false);
+
+$wrongTitle = $contentVictoria;
+$wrongTitle['title'] = 'Catalina';
+$wt = PersonaProfileService::blankProfile('home-159');
+PersonaProfileService::applyHomeRow($wt, $homeVictoria);
+PersonaProfileService::mergeVerifiedContent($wt, $homeVictoria, $wrongTitle);
+eq('title 不一致：scenario 不写', '', $wt['scenario']);
+eq('title 不一致：简介回退 tagline', 'Boardroom heat', $wt['description']);
+
+$disabledContent = $contentVictoria;
+$disabledContent['status'] = 0;
+$dc = PersonaProfileService::blankProfile('home-159');
+PersonaProfileService::applyHomeRow($dc, $homeVictoria);
+PersonaProfileService::mergeVerifiedContent($dc, $homeVictoria, $disabledContent);
+eq('内容禁用：不补 scenario', '', $dc['scenario']);
+
+$wrongLink = $contentVictoria;
+$wrongLink['id'] = 999;
+$wl = PersonaProfileService::blankProfile('home-159');
+PersonaProfileService::applyHomeRow($wl, $homeVictoria);
+PersonaProfileService::mergeVerifiedContent($wl, $homeVictoria, $wrongLink);
+eq('link 与内容 id 不一致：不补 scenario', '', $wl['scenario']);
+
+echo "[10] 生成用提示串不展示\n";
+eq('Appearance 串识别', true, PersonaProfileService::isPromptDescription($homeVictoria['description']));
+eq('真实简介不误杀', false, PersonaProfileService::isPromptDescription('Chelsea is the girl next door.'));
+$promptOnly = PersonaProfileService::blankProfile('home-135');
+PersonaProfileService::applyHomeRow($promptOnly, $homeVictoria);
+eq('提示串回退 tagline', 'Boardroom heat', $promptOnly['description']);
+
+echo "[11] Elise 显式配置只在 id=101 + name=Elise 时生效\n";
+$homeElise = [
+    'id'          => 101,
+    'name'        => 'Elise',
+    'age'         => '25',
+    'tagline'     => 'A soft digital host in warm light',
+    'description' => "Appearance:\nSoft warm light, apron.",
+    'cover_url'   => '/storage/home_character/elise.jpg',
+    'link_url'    => './Girls.html',
+    'status'      => 1,
+];
+$ep = PersonaProfileService::blankProfile('home-101');
+PersonaProfileService::applyHomeRow($ep, $homeElise);
+PersonaProfileService::applyHomeOverride($ep, $homeElise);
+check('Elise scenario 写入', strpos($ep['scenario'], 'last customer in the dessert shop') !== false);
+eq('Elise 简介用 tagline', 'A soft digital host in warm light', $ep['description']);
+eq('Girls.html 不产生内容别名', 0, PersonaProfileService::linkContentId('./Girls.html'));
+$notElise = $homeElise;
+$notElise['name'] = 'Someone';
+$ne = PersonaProfileService::blankProfile('home-101');
+PersonaProfileService::applyHomeRow($ne, $notElise);
+PersonaProfileService::applyHomeOverride($ne, $notElise);
+eq('id 同但 name 不同：不写 Elise 剧情', '', $ne['scenario']);
+
+echo "[12] 共享解析入口：未核证别名不改身份 / 真实行永远占位\n";
+$lookup = static fn (int $id): ?array => $id === 159 ? $contentVictoria : null;
+$id159 = PersonaProfileService::resolveHomeIdentity($rows, 159, $lookup);
+eq('home-159 解析到 canonical 135', 135, (int) $id159['id']);
+eq('home-159 key 用于素材', 'home-135', $id159['key']);
+eq('home-159 标记 via_alias', true, $id159['via_alias']);
+check('home-159 携带核证内容', is_array($id159['content']));
+$unverified = PersonaProfileService::resolveHomeIdentity($rows, 159, static fn (int $id): ?array => $wrongTitle);
+eq('内容 title 不一致：别名不改变身份', null, $unverified['row']);
+$id135 = PersonaProfileService::resolveHomeIdentity($rows, 135, $lookup);
+eq('真实行 135 命中', 135, (int) $id135['id']);
+eq('真实行不标记 alias', false, $id135['via_alias']);
+$occupiedRows = $rows;
+$occupiedRows[] = ['id' => 159, 'name' => 'Hidden', 'link_url' => '', 'status' => 0];
+eq('真实禁用行 159 占位：别名失效', null, PersonaProfileService::resolveHomeIdentity($occupiedRows, 159, $lookup)['row']);
+
+echo "[13] 内容合并的安全边界\n";
+$contentPromptDesc = $contentVictoria;
+$contentPromptDesc['description'] = "Appearance:\nRed suit, black waves.";
+$cp = PersonaProfileService::blankProfile('home-159');
+PersonaProfileService::applyHomeRow($cp, $homeVictoria);
+PersonaProfileService::mergeVerifiedContent($cp, $homeVictoria, $contentPromptDesc);
+eq('结构化内容简介不展示：回退 tagline', 'Boardroom heat', $cp['description']);
+
+$contentNoAge = $contentVictoria;
+$contentNoAge['personality'] = json_encode(['年龄' => '', '族裔' => 'East Asian'], JSON_UNESCAPED_UNICODE);
+$na = PersonaProfileService::blankProfile('home-159');
+PersonaProfileService::applyHomeRow($na, $homeVictoria);
+PersonaProfileService::mergeVerifiedContent($na, $homeVictoria, $contentNoAge);
+eq('空 JSON 年龄不清掉 home age', '27', $na['age']);
+eq('其它属性仍补齐', 'East Asian', $na['ethnicity']);
+
+$homeNoCover = $homeVictoria;
+$homeNoCover['cover_url'] = '';
+$nc = PersonaProfileService::blankProfile('home-159');
+PersonaProfileService::applyHomeRow($nc, $homeNoCover);
+PersonaProfileService::mergeVerifiedContent($nc, $homeNoCover, $contentVictoria);
+eq('home 封面为空也不借内容封面', '', $nc['cover']);
+
+echo "[14] personality 已解码为数组时也能补齐（不报 array→string）\n";
+$contentDecoded = $contentVictoria;
+$contentDecoded['personality'] = ['年龄' => '30', '族裔' => 'East Asian', '场景' => 'Boardroom heat'];
+$cd = PersonaProfileService::blankProfile('home-159');
+PersonaProfileService::applyHomeRow($cd, $homeVictoria);
+PersonaProfileService::mergeVerifiedContent($cd, $homeVictoria, $contentDecoded);
+eq('数组 personality：年龄补齐', '30', $cd['age']);
+eq('数组 personality：场景补齐', 'Boardroom heat', $cd['scenario']);
+
 echo "\n{$pass} passed, {$fail} failed\n";
 exit($fail === 0 ? 0 : 1);

@@ -764,17 +764,14 @@ final class Live extends BaseController
         $parsed = PersonaProfileService::parseRoleKey($raw);
 
         if ($parsed['kind'] === PersonaProfileService::KIND_HOME) {
-            $row = null;
-            if ($parsed['id'] > 0) {
-                // 与 Home::characters 同源：只认启用的首页角色
-                $row = Db::connect('live_mysql')
-                    ->table('lp_home_character')
-                    ->where('id', $parsed['id'])
-                    ->where('status', 1)
-                    ->field('name, age, description, tagline, cover_url')
-                    ->find();
+            $identity = $this->resolveHomeIdentity($parsed['id']);
+            $row      = $identity['row'];
+            PersonaProfileService::applyHomeRow($out, $row);
+            if ($row !== null) {
+                PersonaProfileService::applyHomeOverride($out, $row);
+                // 只有首页行显式链接、且内容 title 与首页 name 严格一致、内容启用时才补剧情/属性
+                PersonaProfileService::mergeVerifiedContent($out, $row, $identity['content']);
             }
-            PersonaProfileService::applyHomeRow($out, $row ?: null);
             return $this->jsonSuccess($out);
         }
 
@@ -1688,9 +1685,10 @@ final class Live extends BaseController
                 $character = 'content-' . $contentId;
                 $name = (string) ($row['title'] ?? '');
             } elseif (preg_match('/\Ahome-([1-9][0-9]*)\z/D', $roleKey, $matches)) {
-                $row = $db->table('lp_home_character')->where('id', (int) $matches[1])->where('status', 1)->field('name')->find();
+                // 精确行 / 已验证别名共用解析；character 桶仍用请求 role_key，不合并游客配额
+                $identity  = $this->resolveHomeIdentity((int) $matches[1]);
                 $character = $roleKey;
-                $name = (string) ($row['name'] ?? '');
+                $name      = (string) ($identity['row']['name'] ?? '');
             } elseif ($roleKey !== '' && $roleKey !== 'chat-default') {
                 return $this->jsonFail(ResultCode::ACCESS_TOKEN_INVALID, 'Sign in to chat with your own characters.');
             }
@@ -2113,11 +2111,13 @@ final class Live extends BaseController
         $roleKey = $this->normalizeRoleKey((string) $this->request->get('role_key', ''));
         $enabled = false;
         if ($roleKey !== '') {
+            // 礼物角色/素材用 canonical 首页键（home-159 → home-135）；请求键不变
+            $mediaKey = $this->resolveGiftHome($roleKey)['key'];
             $enabled = (int) $db->table('lp_chat_gift_role')
-                ->where('role_key', $roleKey)->where('status', 1)->count() > 0;
+                ->where('role_key', $mediaKey)->where('status', 1)->count() > 0;
             // 按角色实际素材过滤：缺视频的礼物不下发（面板不显示，杜绝送礼后 404）
             if ($enabled) {
-                $dir = 'chat_gifts/' . $roleKey . '/';
+                $dir = 'chat_gifts/' . $mediaKey . '/';
                 if (\app\common\library\media\Media::storageEnabled()) {
                     // 素材已在对象存储：一次 ListObjects 拿目录清单（本地文件可能只是历史残留）
                     $files = array_flip(\app\common\library\media\Media::listDir($dir));
@@ -2134,6 +2134,60 @@ final class Live extends BaseController
             }
         }
         return $this->jsonSuccess(['gifts' => $gifts, 'enabled' => $enabled]);
+    }
+
+    /**
+     * 统一解析 home-N：真实行（含禁用占位）优先 → 已验证的 link_url 别名。
+     *
+     * @return array{key:string, id:int, row:array<string,mixed>|null, content_id:int, content:array<string,mixed>|null, via_alias:bool}
+     */
+    private function resolveHomeIdentity(int $keyId): array
+    {
+        $empty = [
+            'key' => 'home-' . $keyId, 'id' => 0, 'row' => null,
+            'content_id' => 0, 'content' => null, 'via_alias' => false,
+        ];
+        if ($keyId <= 0) {
+            return $empty;
+        }
+        $db   = \think\facade\Db::connect('live_mysql');
+        $meta = 'id, name, age, description, tagline, cover_url, link_url, status';
+        $exact = $db->table('lp_home_character')->where('id', $keyId)->field($meta)->find();
+        if ($exact !== null) {
+            $rows = [$exact];
+        } else {
+            // 只有真实行不存在时才需要全表扫描 link_url 别名
+            $rows = $db->table('lp_home_character')->field($meta)->select()->toArray();
+        }
+        $lookup = function (int $contentId) use ($db): ?array {
+            $row = $db->table('lp_ai_content')
+                ->where('id', $contentId)
+                ->field('id, title, description, cover_url, personality, status')
+                ->find();
+            return $row ?: null;
+        };
+        return PersonaProfileService::resolveHomeIdentity($rows, $keyId, $lookup);
+    }
+
+    /**
+     * 送礼/礼物素材使用的 canonical 首页角色键。
+     *
+     * home-N 在 lp_home_character 里不存在、且 link_url 唯一显式声明
+     * Chat.html?id=home-N（内容行也核证通过）时，回落到那一行（如 home-159 → home-135）；
+     * 其余情况原样返回。会话 role_key / 好感映射仍使用请求键，不改商业规则。
+     *
+     * @return array{key:string, row:array<string,mixed>|null}
+     */
+    private function resolveGiftHome(string $roleKey): array
+    {
+        if (preg_match('/^home-(\d+)$/', $roleKey, $m) !== 1) {
+            return ['key' => $roleKey, 'row' => null];
+        }
+        $identity = $this->resolveHomeIdentity((int) $m[1]);
+        if ($identity['row'] === null) {
+            return ['key' => $roleKey, 'row' => null];
+        }
+        return ['key' => $identity['key'], 'row' => $identity['row']];
     }
 
     /**
@@ -2303,18 +2357,21 @@ final class Live extends BaseController
         if ($roleKey === '' || $giftId <= 0) {
             return $this->jsonFail(ResultCode::PARAM_ERROR, '参数无效');
         }
+        // 礼物角色/素材用 canonical 首页键；会话 role_key、好感映射仍用请求键
+        $resolved = $this->resolveGiftHome($roleKey);
+        $mediaKey = $resolved['key'];
 
         $db = \think\facade\Db::connect('live_mysql');
         $gift = $db->table('lp_chat_gift')->where('id', $giftId)->where('status', 1)->find();
         if (!$gift) {
             return $this->jsonFail(ResultCode::RECORD_NOT_FOUND, '礼物不存在或已下架');
         }
-        $role = $db->table('lp_chat_gift_role')->where('role_key', $roleKey)->where('status', 1)->find();
+        $role = $db->table('lp_chat_gift_role')->where('role_key', $mediaKey)->where('status', 1)->find();
         if (!$role) {
             return $this->jsonFail(ResultCode::RECORD_NOT_FOUND, '该角色暂不支持送礼');
         }
         // 素材存在性校验：缺视频的礼物不允许送（防 404）
-        $relMedia = '/storage/chat_gifts/' . $roleKey . '/' . $gift['gift_key'] . '.mp4';
+        $relMedia = '/storage/chat_gifts/' . $mediaKey . '/' . $gift['gift_key'] . '.mp4';
         $hasMedia = \app\common\library\media\Media::storageEnabled()
             ? \app\common\library\media\Media::exists($relMedia)
             : is_file(dirname(__DIR__, 3) . '/public' . $relMedia);
@@ -2332,8 +2389,8 @@ final class Live extends BaseController
             return $this->jsonFail($e->resultCode, $e->getMessage());
         }
 
-        // 素材地址（约定目录：/storage/chat_gifts/<role_key>/<gift_key>.mp4）
-        $mediaUrl = '/storage/chat_gifts/' . $roleKey . '/' . $gift['gift_key'] . '.mp4';
+        // 素材地址（约定目录：/storage/chat_gifts/<canonical 首页键>/<gift_key>.mp4）
+        $mediaUrl = '/storage/chat_gifts/' . $mediaKey . '/' . $gift['gift_key'] . '.mp4';
 
         // 好感度：礼物配置 affection >= 0 用固定值，否则跟价格走；按 home-N → N 映射入账（与购买好感同空间）
         $affData = null;
@@ -2372,10 +2429,14 @@ final class Live extends BaseController
         // 角色的收礼回应：按人设 + 当前好感度用 LLM 生成（失败静默降级为空，前端不显示回复）
         $reply = '';
         try {
-            $persona = $db->table('lp_home_character')
-                ->where('id', (int) preg_replace('/^home-/', '', $roleKey))
-                ->field('name, tagline, description')
-                ->find();
+            // 人设优先用已解析的 canonical 首页行（别名 home-159 → Victoria）
+            $persona = $resolved['row'];
+            if ($persona === null) {
+                $persona = $db->table('lp_home_character')
+                    ->where('id', (int) preg_replace('/^home-/', '', $roleKey))
+                    ->field('name, tagline, description')
+                    ->find();
+            }
             $personaName = (string) ($persona['name'] ?? $role['role_name']);
             $personaDesc = trim((string) ($persona['tagline'] ?? '') . "\n" . (string) ($persona['description'] ?? ''));
 
