@@ -22,14 +22,25 @@ final class PersonaProfileService
     public const KIND_CONTENT = 'content';
     public const KIND_NONE    = 'none';
 
-    /** 动图对象存在性缓存有效期（秒）：对象后补上传后最多 10 分钟内生效 */
-    private const LOOP_EXISTS_TTL = 600;
+    /** 首页素材索引有效期（秒）：对象后补上传后最多 10 分钟内生效 */
+    private const MEDIA_INDEX_TTL = 600;
 
-    /** 对象存在性进程内缓存：键 project|name，值 bool */
-    private static array $homeLoopExists = [];
+    /** 建索引失败（S3 抖动 / 无 app 上下文）时的短有效期（秒）：别把「没有素材」钉死 10 分钟 */
+    private const MEDIA_INDEX_FAIL_TTL = 60;
 
-    /** 存在性文件缓存路径；null=尚未解析，''=不可用（只用进程内缓存） */
-    private static ?string $homeLoopCacheFile = null;
+    /**
+     * 首页素材索引进程内缓存
+     * ['loops' => ['<name 小写>' => true], 'previews' => [<home id> => true]]
+     *
+     * @var array{loops: array<string, bool>, previews: array<int, bool>}|null
+     */
+    private static ?array $homeMediaIndex = null;
+
+    /** 进程内索引的过期时间戳（time() 比较；0 = 无有效缓存） */
+    private static int $homeMediaIndexExpire = 0;
+
+    /** 索引文件缓存路径；null=尚未解析，''=不可用（只用进程内缓存） */
+    private static ?string $homeMediaIndexFile = null;
 
     /**
      * 首页角色的人工确认补充配置（只按 id+name 双键命中，避免同号串角）。
@@ -388,11 +399,13 @@ final class PersonaProfileService
     /**
      * 首页角色动图地址：对象存储里确实存在 loop.mp4 才下发。
      *
-     * 背景：素材约定是 ai_media/<name>/loop.mp4，但只有新欧美角色（home 88..135）真的上传了，
-     * 老角色（home-56 Yukimura Alice / home-23 Elena / home-52 Amamiya Murasaki …）没有这个
-     * 对象；签名后变成 https://media.<site>/sec/<project>/ai_media/<name>/loop.mp4 → 404，
-     * chat-pfp-loop.js 还要为它空等一次请求。所以启用独立存储时先 HEAD 一次，
-     * 对象不存在就不下发（返回空串），避免前端 404 空等。
+     * 背景：素材约定是 ai_media/<name>/loop.mp4，但只有新欧美角色真的上传了这个对象，
+     * 老角色（home-56 Yukimura Alice / home-23 Elena / home-52 Amamiya Murasaki …）没有；
+     * 签名后变成 https://media.<site>/sec/<project>/ai_media/<name>/loop.mp4 → 404，
+     * chat-pfp-loop.js 还要为它空等一次请求，浏览器侧表现为 ERR_BLOCKED_BY_ORB 反复重试。
+     *
+     * 存在性判断改为查 homeMediaIndex()：一次 list 得出全量 loops（进程内 + 文件缓存 10 分钟），
+     * 不再按 name 逐个 HEAD。
      *
      * 本地存储模式（Media::enabled() 为 false）行为不变：直接返回候选路径。
      * 纯 CLI 回归环境没有 ThinkPHP 应用上下文（config()/app() 未定义），同样按本地模式处理。
@@ -407,77 +420,157 @@ final class PersonaProfileService
         $candidate = '/storage/ai_media/' . $name . '/loop.mp4';
 
         // 未启用独立存储：保持原行为（本地 /storage 目录直接可用）
-        try {
-            $enabled = Media::enabled();
-        } catch (\Throwable $e) {
-            $enabled = false;
-        }
-        if (!$enabled) {
+        if (!self::mediaEnabled()) {
             return $candidate;
         }
 
-        $project = '';
-        try {
-            $project = (string) config('media.project');
-        } catch (\Throwable $e) {
-            $project = '';
-        }
-        $memoKey = $project . '|' . $name;
-        if (isset(self::$homeLoopExists[$memoKey])) {
-            return self::$homeLoopExists[$memoKey] ? $candidate : '';
-        }
+        // 索引键统一小写：对象目录是 'Yukimura Alice'，查表时不区分大小写
+        $index = self::homeMediaIndex();
 
-        $exists = self::homeLoopExistsInStore($memoKey, $candidate);
-        self::$homeLoopExists[$memoKey] = $exists;
+        return isset($index['loops'][strtolower(trim($name))]) ? $candidate : '';
+    }
 
-        return $exists ? $candidate : '';
+    /** Home::characters 用的公开包装：索引里没有这个角色的 loop.mp4 就返回 '' */
+    public static function loopUrlForName(string $name): string
+    {
+        return self::homeLoopUrl($name);
     }
 
     /**
-     * 查询（带文件缓存）对象是否存在。任何异常 / 读失败都当作「不存在」，
-     * 宁可不播动图，也不要给浏览器一个必然 404 的地址。
+     * 首页卡片悬停预览视频：只有对象存储里真有 chat_gifts/home-<id>/preview_sd.mp4 才下发。
      *
-     * @param string $memoKey   进程内缓存键：project|name
-     * @param string $candidate 候选存储路径 /storage/ai_media/<name>/loop.mp4
+     * 与 loop 不同，这里不能退化成「猜路径」：老角色根本没有该目录，给了就是必然 404。
+     * 索引缺失（本地模式 / S3 不可达）时返回 ''，宁可不给预览。
      */
-    private static function homeLoopExistsInStore(string $memoKey, string $candidate): bool
+    public static function previewUrlForHomeId(int $id): string
     {
-        $cacheFile = self::homeLoopCacheFile();
-        $now       = time();
-        $map       = $cacheFile === '' ? [] : self::readHomeLoopCache($cacheFile);
-
-        if (isset($map[$memoKey]['ok'], $map[$memoKey]['at'])
-            && $now - (int) $map[$memoKey]['at'] < self::LOOP_EXISTS_TTL) {
-            return (bool) $map[$memoKey]['ok'];
+        if ($id <= 0) {
+            return '';
+        }
+        $index = self::homeMediaIndex();
+        if (!isset($index['previews'][$id])) {
+            return '';
         }
 
+        return '/storage/chat_gifts/home-' . $id . '/preview_sd.mp4';
+    }
+
+    /** Media::enabled() 的安全包装：CLI / 无 app 上下文抛错时按「未启用」处理 */
+    private static function mediaEnabled(): bool
+    {
         try {
-            $exists = Media::s3()->exists(Media::keyFor($candidate));
+            return Media::enabled();
         } catch (\Throwable $e) {
-            $exists = false;
+            return false;
+        }
+    }
+
+    /**
+     * 首页素材索引：一次 list 得出全量 loops / previews，避免逐行 HEAD。
+     *
+     * 结构：['loops' => ['<name 小写>' => true], 'previews' => [<home id> => true]]
+     * 命中顺序：进程内缓存 → runtime/cache/home_media_index.json → 现建（两次 list）。
+     * 任何异常（未接对象存储 / CLI 无 app 上下文 / config() 未定义 / S3 不可达）都吞掉并
+     * 降级为空索引，接口绝不因此 500；失败的空结果只缓存 60 秒（ok=false），成功缓存 600 秒。
+     *
+     * @return array{loops: array<string, bool>, previews: array<int, bool>}
+     */
+    private static function homeMediaIndex(): array
+    {
+        $now = time();
+        if (self::$homeMediaIndex !== null && $now < self::$homeMediaIndexExpire) {
+            return self::$homeMediaIndex;
         }
 
-        if ($cacheFile !== '') {
-            foreach ($map as $k => $v) {
-                if (!is_array($v) || $now - (int) ($v['at'] ?? 0) >= self::LOOP_EXISTS_TTL) {
-                    unset($map[$k]);
+        // 未启用独立存储：本地 /storage 目录就是事实，不需要也不该去 list 对象存储
+        if (!self::mediaEnabled()) {
+            return ['loops' => [], 'previews' => []];
+        }
+
+        $file = self::homeMediaIndexFile();
+        if ($file !== '') {
+            $cached = self::readMediaIndexCache($file, $now);
+            if ($cached !== null) {
+                self::$homeMediaIndex       = $cached['index'];
+                self::$homeMediaIndexExpire = $cached['expires'];
+
+                return self::$homeMediaIndex;
+            }
+        }
+
+        $built = self::buildHomeMediaIndex();
+        $ttl   = $built['ok'] ? self::MEDIA_INDEX_TTL : self::MEDIA_INDEX_FAIL_TTL;
+        $index = ['loops' => $built['loops'], 'previews' => $built['previews']];
+
+        if ($file !== '') {
+            self::writeMediaIndexCache($file, [
+                'loops'    => $index['loops'],
+                'previews' => $index['previews'],
+                'at'       => $now,
+                'ok'       => $built['ok'],
+            ]);
+        }
+
+        self::$homeMediaIndex       = $index;
+        self::$homeMediaIndexExpire = $now + $ttl;
+
+        return $index;
+    }
+
+    /**
+     * 现建索引：两个目录各 list 一次。
+     *
+     * - ai_media/：key 以 /loop.mp4 结尾 → 倒数第二段目录名就是角色名（小写做键）；
+     * - chat_gifts/：key 形如 .../chat_gifts/home-<N>/preview_sd.mp4 → 把 N 放进 previews。
+     *
+     * list() 内部出错只 break 不抛异常，所以「一条都没列到」也按失败处理（ok=false），
+     * 只短缓存 60 秒，避免 S3 静默故障被当成「全站没有素材」记 10 分钟。
+     *
+     * @return array{loops: array<string, bool>, previews: array<int, bool>, ok: bool}
+     */
+    private static function buildHomeMediaIndex(): array
+    {
+        $loops    = [];
+        $previews = [];
+        try {
+            foreach (Media::s3()->list(Media::keyFor('/storage/ai_media/')) as $key) {
+                $key = (string) $key;
+                if (substr($key, -9) !== '/loop.mp4') {
+                    continue;
+                }
+                $dir  = substr($key, 0, -9); // .../ai_media/<Name>
+                $pos  = strrpos($dir, '/');
+                $name = $pos === false ? $dir : substr($dir, $pos + 1);
+                if ($name !== '') {
+                    $loops[strtolower($name)] = true;
                 }
             }
-            $map[$memoKey] = ['ok' => $exists, 'at' => $now];
-            self::writeHomeLoopCache($cacheFile, $map);
+            foreach (Media::s3()->list(Media::keyFor('/storage/chat_gifts/')) as $key) {
+                if (preg_match('#(?:^|/)chat_gifts/home-(\d+)/preview_sd\.mp4$#', (string) $key, $m) === 1) {
+                    $previews[(int) $m[1]] = true;
+                }
+            }
+        } catch (\Throwable $e) {
+            // S3 挂了 / 没有 config()：宁可这一轮不下发动图，也不要给前端必然 404 的地址
+            return ['loops' => [], 'previews' => [], 'ok' => false];
         }
 
-        return $exists;
+        return [
+            'loops'    => $loops,
+            'previews' => $previews,
+            'ok'       => $loops !== [] || $previews !== [],
+        ];
     }
 
     /**
-     * 缓存文件 runtime/cache/home_loop_exists.json；拿不到 runtime 目录时返回 ''（只用进程内缓存）。
+     * 索引文件 runtime/cache/home_media_index.json；拿不到 runtime 目录时返回 ''（只用进程内缓存）。
+     * CLI（`php tests/...` 只 require autoload）里 runtime_path() 通常不存在，这里必须能降级。
      * 读 / 写失败都不抛错。
      */
-    private static function homeLoopCacheFile(): string
+    private static function homeMediaIndexFile(): string
     {
-        if (self::$homeLoopCacheFile !== null) {
-            return self::$homeLoopCacheFile;
+        if (self::$homeMediaIndexFile !== null) {
+            return self::$homeMediaIndexFile;
         }
         $root = '';
         try {
@@ -490,48 +583,97 @@ final class PersonaProfileService
             $root = '';
         }
         if ($root === '') {
-            return self::$homeLoopCacheFile = '';
+            return self::$homeMediaIndexFile = '';
         }
         $dir = rtrim($root, '/\\') . DIRECTORY_SEPARATOR . 'cache';
         if (!is_dir($dir)) {
             @mkdir($dir, 0755, true);
         }
         if (!is_dir($dir) || !is_writable($dir)) {
-            return self::$homeLoopCacheFile = '';
+            return self::$homeMediaIndexFile = '';
         }
 
-        return self::$homeLoopCacheFile = $dir . DIRECTORY_SEPARATOR . 'home_loop_exists.json';
+        return self::$homeMediaIndexFile = $dir . DIRECTORY_SEPARATOR . 'home_media_index.json';
     }
 
     /**
-     * @return array<string, array{ok:bool, at:int}>
+     * 读索引缓存；缺失 / 过期 / 结构不对都返回 null（调用方现建）。
+     *
+     * `ok` 缺省按成功算：手工写入的索引（测试 / 运维刷新）都当有效，有效期 600 秒。
+     *
+     * @return array{index: array{loops: array<string, bool>, previews: array<int, bool>}, expires: int}|null
      */
-    private static function readHomeLoopCache(string $file): array
+    private static function readMediaIndexCache(string $file, int $now): ?array
     {
         if (!is_file($file)) {
-            return [];
+            return null;
         }
         $raw = @file_get_contents($file);
         if (!is_string($raw) || $raw === '') {
-            return [];
+            return null;
         }
         $data = json_decode($raw, true);
+        if (!is_array($data)
+            || !is_array($data['loops'] ?? null)
+            || !is_array($data['previews'] ?? null)
+            || !isset($data['at'])) {
+            return null;
+        }
+        $at  = (int) $data['at'];
+        $ttl = (bool) ($data['ok'] ?? true) ? self::MEDIA_INDEX_TTL : self::MEDIA_INDEX_FAIL_TTL;
+        $age = $now - $at;
+        // at 缺失 / 来自未来（时钟回拨）/ 过期：一律重建
+        if ($at <= 0 || $age < 0 || $age >= $ttl) {
+            return null;
+        }
 
-        return is_array($data) ? $data : [];
+        $loops = [];
+        foreach ($data['loops'] as $name => $flag) {
+            if ($flag && is_string($name) && $name !== '') {
+                $loops[strtolower($name)] = true;
+            }
+        }
+        $previews = [];
+        foreach ($data['previews'] as $id => $flag) {
+            if ($flag && (int) $id > 0) {
+                $previews[(int) $id] = true;
+            }
+        }
+
+        return [
+            'index'   => ['loops' => $loops, 'previews' => $previews],
+            'expires' => $at + $ttl,
+        ];
     }
 
     /**
-     * @param array<string, array{ok:bool, at:int}> $map
+     * 写索引缓存：<file>.<pid>.tmp + rename（与文件里既有缓存写法一致），写失败静默。
+     *
+     * @param array{loops: array<string, bool>, previews: array<int, bool>, at: int, ok: bool} $data
      */
-    private static function writeHomeLoopCache(string $file, array $map): void
+    private static function writeMediaIndexCache(string $file, array $data): void
     {
         $tmp = $file . '.' . getmypid() . '.tmp';
-        $ok  = @file_put_contents($tmp, json_encode($map, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        $ok  = @file_put_contents($tmp, json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
         if ($ok === false) {
             return;
         }
         if (!@rename($tmp, $file)) {
             @unlink($tmp);
+        }
+    }
+
+    /**
+     * 仅供测试 / 运维手动刷新：清进程内索引并删掉文件缓存。
+     * 正常请求路径不要调用（下一次调用会重新 list 两次对象存储）。
+     */
+    public static function resetHomeMediaCacheForTests(): void
+    {
+        self::$homeMediaIndex       = null;
+        self::$homeMediaIndexExpire = 0;
+        $file = self::homeMediaIndexFile();
+        if ($file !== '' && is_file($file)) {
+            @unlink($file);
         }
     }
 
@@ -549,8 +691,10 @@ final class PersonaProfileService
         $out['name']        = (string) ($row['title'] ?? '');
         $out['description'] = (string) ($row['description'] ?? '');
         $out['cover']       = (string) ($row['cover_url'] ?? '');
-        // 动态图（loop.mp4）：相对路径交由全局中间件转签名 URL
-        $out['loop_url']    = '/storage/ai_media/' . $out['name'] . '/loop.mp4';
+        // 动态图（loop.mp4）：相对路径交由全局中间件转签名 URL。
+        // 与首页角色同源：内容角色（纯数字 role_key，如 99 → Rita）也可能没有这个对象，
+        // 签名后必然 404（浏览器侧 ERR_BLOCKED_BY_ORB 重试），所以同样按素材索引过滤。
+        $out['loop_url']    = self::homeLoopUrl((string) $out['name']);
 
         $rawP = $row['personality'] ?? null;
         if (is_array($rawP)) {

@@ -6,6 +6,7 @@ namespace app\api\controller;
 use app\BaseController;
 use app\live\model\HomeCharacter as CharacterModel;
 use app\live\model\HomeBanner as BannerModel;
+use app\live\service\PersonaProfileService;
 use app\live\service\WalletService;
 
 final class Home extends BaseController
@@ -104,9 +105,12 @@ final class Home extends BaseController
                 'tagline'     => (string) $row->tagline,
                 'description' => (string) $row->description,
                 'cover_url'   => (string) $row->cover_url,
-                // 卡片悬停预览视频（桌面端才下载，前端按 hover 能力决定要不要加载）
-                'preview_url' => '/storage/chat_gifts/home-' . (int) $row->id . '/preview_sd.mp4',
-                'loop_url'    => '/storage/ai_media/' . (string) $row->name . '/loop.mp4',
+                // 卡片悬停预览视频 / 动图循环：只下发对象存储里真的存在的地址。
+                // 老角色（如 home-56 Yukimura Alice、home-23 Elena）没有 ai_media/<name>/loop.mp4、
+                // 也没有 chat_gifts/home-<id>/preview_sd.mp4，给了就是签名后必然 404，前端还会空等重试；
+                // 存在性由 PersonaProfileService 的素材索引判断（一次 list + 10 分钟缓存，非逐行 HEAD）。
+                'preview_url' => PersonaProfileService::previewUrlForHomeId((int) $row->id),
+                'loop_url'    => PersonaProfileService::loopUrlForName((string) $row->name),
                 'tags'        => $tags,
                 'section'     => (string) $row->section,
                 'link_url'    => (string) $row->link_url,
