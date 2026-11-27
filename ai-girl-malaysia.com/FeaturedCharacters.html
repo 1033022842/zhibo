@@ -919,7 +919,7 @@
 			var PAGE = 60
 			var CAT_LABEL = { all: 'All', girls: 'Girls', anime: 'Anime', guys: 'Guys' }
 			var all = [], seen = {}, tagFreq = {}, failedCats = 0
-			var state = { cat: 'all', tags: [], q: '', sort: 'trending' }
+			var state = { cat: 'girls', tags: [], q: '', sort: 'trending' }
 			var shown = PAGE, hoverVideo = null, hoverCard = null
 
 			function esc(s) {
@@ -1020,6 +1020,7 @@
 					var s = String(sp.get('sort') || '').toLowerCase()
 					if (s === 'newest' || s === 'az') { state.sort = s; sortEl.value = s }
 				} catch (e) {}
+				syncHead()
 			})()
 
 			/* ---------- 过滤 / 排序 ---------- */
@@ -1027,7 +1028,7 @@
 				var q = state.q.trim().toLowerCase()
 				var tags = state.tags
 				var list = all.filter(function (c) {
-					if (state.cat !== 'all' && catOf(c) !== state.cat) return false
+					if (catOf(c) !== state.cat) return false
 					var ts = tagsOf(c)
 					if (tags.length) {
 						var hit = false
@@ -1047,11 +1048,21 @@
 
 			/* ---------- chips ---------- */
 			function renderCats() {
-				catsBox.innerHTML = ['all'].concat(CATS).map(function (k) {
+				catsBox.innerHTML = CATS.map(function (k) {
 					return '<button type="button" class="c-chip' + (state.cat === k ? ' active' : '') + '" data-cat="' + k + '" role="tab" aria-selected="' + (state.cat === k) + '">' + CAT_LABEL[k] + '</button>'
 				}).join('')
 			}
 			function renderTags() {
+				// tag 频次只统计当前分类：切分类后不能残留另一分类的热门 tag
+				tagFreq = {}
+				all.forEach(function (c) {
+					if (catOf(c) !== state.cat) return
+					tagsOf(c).forEach(function (t) { tagFreq[t] = (tagFreq[t] || 0) + 1 })
+				})
+				// 保险：不在当前分类里的已选 tag 一律丢弃（setCat 已清空一次）
+				state.tags = state.tags.filter(function (t) {
+					return Object.prototype.hasOwnProperty.call(tagFreq, t)
+				})
 				var keys = Object.keys(tagFreq)
 				keys.sort(function (a, b) { return tagFreq[b] - tagFreq[a] || a.length - b.length || a.localeCompare(b) })
 				var top = keys.slice(0, 12)
@@ -1063,18 +1074,39 @@
 				}).join('')
 			}
 
+			/* ---------- 分类切换：一次只显示一个分类（与首页一致，默认 girls） ---------- */
+			function syncHead() {
+				document.querySelectorAll('.head-btn[data-cat]').forEach(function (b) {
+					b.classList.toggle('active', b.getAttribute('data-cat') === state.cat)
+				})
+			}
+			function setCat(k) {
+				if (CATS.indexOf(k) < 0 || k === state.cat) return
+				state.cat = k
+				state.tags = []
+				renderCats(); renderTags(); render(true)
+				syncHead()
+				try {
+					var sp = new URLSearchParams(location.search)
+					sp.delete('cat')
+					sp.set('category', k)
+					var qs = sp.toString()
+					if (history.replaceState) history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash)
+				} catch (e) {}
+			}
+
 			/* ---------- 渲染网格 ---------- */
 			function render(reset) {
 				if (reset !== false) shown = PAGE
 				var list = filtered()
 				var slice = list.slice(0, shown)
-				var wantBadge = state.cat === 'all' && !state.q.trim() && !state.tags.length
+				var wantBadge = !state.q.trim() && !state.tags.length
 				grid.innerHTML = slice.map(function (c, i) { return cardHtml(c, null, wantBadge && i < 3) }).join('')
 				emptyBox.hidden = list.length > 0
 				moreBtn.hidden = list.length <= shown
 				moreBtn.textContent = 'Load more (' + Math.max(0, list.length - shown) + ')'
 				countBox.textContent = list.length
-					? 'Showing ' + slice.length + ' of ' + list.length + ' characters'
+					? 'Showing ' + slice.length + ' of ' + list.length + ' ' + CAT_LABEL[state.cat] + ' characters'
 					: (all.length ? 'No characters match these filters' : '')
 			}
 
@@ -1095,7 +1127,6 @@
 					seen[key] = 1
 					c.__cat = cat
 					all.push(c)
-					tagsOf(c).forEach(function (t) { tagFreq[t] = (tagFreq[t] || 0) + 1 })
 				})
 			}
 			function afterLoad() {
@@ -1176,13 +1207,17 @@
 			document.addEventListener('visibilitychange', function () { if (document.hidden) stopCard() })
 
 			/* ---------- 交互 ---------- */
+			// 顶栏分类：与页面内 chip 共用 setCat，切换后同步高亮并写回地址栏
+			document.querySelectorAll('.head-btn[data-cat]').forEach(function (b) {
+				b.addEventListener('click', function (e) {
+					e.preventDefault()
+					setCat(b.getAttribute('data-cat'))
+				})
+			})
 			catsBox.addEventListener('click', function (e) {
 				var b = e.target.closest && e.target.closest('[data-cat]')
 				if (!b) return
-				var k = b.getAttribute('data-cat')
-				if (state.cat === k) return
-				state.cat = k
-				renderCats(); render(true)
+				setCat(b.getAttribute('data-cat'))
 			})
 			tagsBox.addEventListener('click', function (e) {
 				var b = e.target.closest && e.target.closest('[data-tag]')
