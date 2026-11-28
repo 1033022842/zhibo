@@ -1,0 +1,332 @@
+/* 角色主动来消息：进入站点后由后台挑一位角色，延迟弹出招呼卡片。
+   交互：Reply / 点卡片 → clicked 并跳转；Maybe later / × → dismissed；
+   12 秒无交互自动收成 58px 角标，点角标重新展开。
+   接口：GET /api/live/greeting → {code,data}；POST /api/live/greetingEvent {role_key,event} */
+(function () {
+  'use strict'
+  if (window.__sugusGreeting) return
+  window.__sugusGreeting = true
+
+  var SESSION_KEY = 'sugus.greet.session'
+  var MUTE_KEY = 'sugus.greet.mute_until'
+  var COUNT_KEY = 'sugus.greet.dismiss_count'
+  var MUTE_MS = 7 * 24 * 60 * 60 * 1000
+  var COLLAPSE_MS = 12000
+  var API = '/api/live/greeting'
+  var API_EVENT = '/api/live/greetingEvent'
+
+  var CSS = [
+    '.sg-greet{position:fixed;right:24px;bottom:24px;z-index:118;box-sizing:border-box;width:342px;padding:14px;border:1px solid #33262e;border-radius:18px;background:linear-gradient(180deg,#171320 0%,#0d0a0f 100%);box-shadow:0 18px 46px rgba(0,0,0,.55);font-family:Poppins,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;opacity:0;transform:translateY(10px);transition:opacity .26s ease,transform .26s ease;pointer-events:none}',
+    '.sg-greet.sg-in{opacity:1;transform:translateY(0);pointer-events:auto}',
+    '.sg-greet.sg-out{opacity:0;transform:translateY(6px);pointer-events:none}',
+    '.sg-row{display:flex;align-items:flex-start;gap:12px}',
+    '.sg-av{position:relative;flex:0 0 auto;width:44px;height:44px}',
+    '.sg-av img{display:block;width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:center 18%;background:#241a24}',
+    '.sg-av-fb{display:none;width:44px;height:44px;border-radius:50%;background:#2b1f2a;color:#cfc7d6;font-size:16px;font-weight:700;line-height:44px;text-align:center;text-transform:uppercase}',
+    '.sg-av.sg-err img{display:none}',
+    '.sg-av.sg-err .sg-av-fb{display:block}',
+    '.sg-dot{position:absolute;z-index:1;right:-1px;bottom:-1px;box-sizing:border-box;width:11px;height:11px;border:2px solid #171320;border-radius:50%;background:#3ddc84}',
+    '.sg-main{flex:1 1 auto;min-width:0;padding-right:14px}',
+    '.sg-head{display:flex;align-items:baseline;gap:6px;min-width:0}',
+    '.sg-name{overflow:hidden;font-size:13.5px;font-weight:700;line-height:18px;color:#fff;white-space:nowrap;text-overflow:ellipsis}',
+    '.sg-time{flex:0 0 auto;font-size:10.5px;line-height:14px;color:#8d8496}',
+    '.sg-text{display:-webkit-box;overflow:hidden;margin:3px 0 0;font-size:12.5px;line-height:18px;color:#cfc7d6;-webkit-box-orient:vertical;-webkit-line-clamp:2}',
+    '.sg-actions{display:flex;align-items:center;gap:14px;margin-top:10px}',
+    '.sg-reply{height:32px;padding:0 15px;border:0;border-radius:10px;background:linear-gradient(268deg,#fc768a,#e65073);box-shadow:0 6px 16px rgba(231,82,117,.30);color:#fff;font-family:inherit;font-size:12.5px;font-weight:700;line-height:32px;cursor:pointer}',
+    '.sg-later{padding:0;border:0;background:none;color:#8d8496;font-family:inherit;font-size:12px;line-height:18px;cursor:pointer}',
+    '.sg-x{position:absolute;top:8px;right:8px;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:transparent;color:#6f6678;font-family:inherit;font-size:16px;line-height:24px;text-align:center;cursor:pointer}',
+    '.sg-grab{display:none;width:38px;height:4px;margin:0 auto 10px;border-radius:2px;background:#3a2e38}',
+    '.sg-badge{position:fixed;right:24px;bottom:24px;z-index:118;width:58px;height:58px;padding:0;border:1px solid #3a2b34;border-radius:50%;background:#0d0a0f;box-shadow:0 14px 34px rgba(0,0,0,.55);cursor:pointer;opacity:0;transform:scale(.9);transition:opacity .22s ease,transform .22s ease}',
+    '.sg-badge.sg-in{opacity:1;transform:scale(1)}',
+    '.sg-badge img{position:absolute;inset:0;display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:center 18%}',
+    '.sg-badge .sg-av-fb{position:absolute;inset:0;display:none;width:100%;height:100%;border-radius:50%;background:#2b1f2a;color:#cfc7d6;font-size:19px;font-weight:700;line-height:56px;text-align:center;text-transform:uppercase}',
+    '.sg-badge.sg-err img{display:none}',
+    '.sg-badge.sg-err .sg-av-fb{display:block}',
+    '.sg-num{position:absolute;z-index:2;top:-4px;right:-4px;box-sizing:border-box;min-width:18px;height:18px;padding:0 5px;border:2px solid #0d0a0f;border-radius:9px;background:#e65073;color:#fff;font-family:inherit;font-size:11px;font-weight:700;line-height:14px;text-align:center}',
+    '.sg-tip{position:absolute;z-index:3;right:calc(100% + 12px);top:50%;overflow:hidden;max-width:200px;padding:8px 10px;border:1px solid #33262e;border-radius:10px;background:#171320;box-shadow:0 10px 24px rgba(0,0,0,.45);color:#b9b0c2;font-size:11.5px;line-height:15px;white-space:nowrap;text-overflow:ellipsis;transform:translateY(-50%)}',
+    '@media (max-width:768px){.sg-greet{left:10px;right:10px;bottom:10px;width:auto;padding:10px 14px 14px}.sg-grab{display:block}.sg-text{-webkit-line-clamp:3}.sg-badge{right:10px;bottom:10px}}',
+    '@media (prefers-reduced-motion:reduce){.sg-greet,.sg-badge{transform:none;transition:opacity .18s ease}.sg-greet.sg-in,.sg-badge.sg-in,.sg-greet.sg-out{transform:none}}'
+  ].join('')
+
+  var SKELETON = [
+    '<span class="sg-grab" aria-hidden="true"></span>',
+    '<button class="sg-x" type="button" data-greet-close aria-label="Close">&#215;</button>',
+    '<div class="sg-row">',
+    '  <div class="sg-av"><span class="sg-dot" aria-hidden="true"></span></div>',
+    '  <div class="sg-main">',
+    '    <div class="sg-head"><span class="sg-name"></span><span class="sg-time">now</span></div>',
+    '    <p class="sg-text"></p>',
+    '    <div class="sg-actions">',
+    '      <button class="sg-reply" type="button" data-greet-reply>Reply</button>',
+    '      <button class="sg-later" type="button" data-greet-later>Maybe later</button>',
+    '    </div>',
+    '  </div>',
+    '</div>'
+  ].join('')
+
+  var card = null
+  var badge = null
+  var payload = null
+  var timer = null
+  var collapseTimer = null
+  var started = false
+  var shown = false
+  var collapsed = false
+  var dismissed = false
+  var navigating = false
+
+  function readL(k) { try { return localStorage.getItem(k) } catch (e) { return null } }
+  function writeL(k, v) { try { localStorage.setItem(k, v) } catch (e) { /* 隐私模式忽略 */ } }
+  function readS(k) { try { return sessionStorage.getItem(k) } catch (e) { return null } }
+  function writeS(k, v) { try { sessionStorage.setItem(k, v) } catch (e) { /* 忽略 */ } }
+
+  function reduced() {
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) } catch (e) { return false }
+  }
+
+  /** 关闭满 2 次 → 静音 7 天（计数归零） */
+  function muted() {
+    var until = parseInt(readL(MUTE_KEY), 10)
+    return isFinite(until) && until > Date.now()
+  }
+
+  /** 任一条命中：不请求、不展示 */
+  function skipped() {
+    try { if (/Chat\.html$/i.test(location.pathname)) return true } catch (e) { /* 忽略 */ }
+    if (muted()) return true
+    var s = readS(SESSION_KEY)
+    if (s !== null && s !== '') return true
+    if (document.querySelector('.c-promo.open')) return true
+    return false
+  }
+
+  function injectCss() {
+    if (document.getElementById('sugusGreetCss')) return
+    var st = document.createElement('style')
+    st.id = 'sugusGreetCss'
+    st.textContent = CSS
+    ;(document.head || document.documentElement).appendChild(st)
+  }
+
+  /** 头像 + 首字母占位（onerror 不出破图） */
+  function avatarInto(box, url, name) {
+    var img = document.createElement('img')
+    img.alt = ''
+    img.decoding = 'async'
+    img.addEventListener('error', function () { box.classList.add('sg-err') })
+    if (url) img.src = url
+    else box.classList.add('sg-err')
+    var fb = document.createElement('span')
+    fb.className = 'sg-av-fb'
+    fb.setAttribute('aria-hidden', 'true')
+    var ch = String(name || '?').trim().charAt(0)
+    fb.textContent = ch || '?'
+    box.appendChild(img)
+    box.appendChild(fb)
+  }
+
+  /** 点击 / 跳转前上报，不阻塞导航 */
+  function sendEvent(ev) {
+    if (!payload || !payload.role_key) return
+    var body = JSON.stringify({ role_key: payload.role_key, event: ev })
+    try {
+      if (navigator.sendBeacon) {
+        var blob = new Blob([body], { type: 'application/json' })
+        if (navigator.sendBeacon(API_EVENT, blob)) return
+      }
+    } catch (e) { /* 降级到 fetch */ }
+    try {
+      fetch(API_EVENT, {
+        method: 'POST',
+        credentials: 'include',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: body
+      }).catch(function () { /* 上报失败不打断用户 */ })
+    } catch (e) { /* 忽略 */ }
+  }
+
+  function collapseMs() {
+    var v = parseInt(window.__greetCollapseMs, 10)
+    return (isFinite(v) && v > 0) ? v : COLLAPSE_MS
+  }
+
+  function scheduleCollapse() {
+    if (!card || collapsed || dismissed) return
+    clearTimeout(collapseTimer)
+    collapseTimer = setTimeout(collapse, collapseMs())
+  }
+
+  function build(data) {
+    injectCss()
+    card = document.createElement('div')
+    card.className = 'sg-greet'
+    card.setAttribute('data-greet', '')
+    card.setAttribute('role', 'status')
+    card.setAttribute('aria-live', 'polite')
+    card.innerHTML = SKELETON
+    card.querySelector('.sg-name').textContent = data.name || 'She'
+    card.querySelector('.sg-text').textContent = data.text || ''
+    card.querySelector('.sg-time').textContent = 'now'
+    avatarInto(card.querySelector('.sg-av'), data.cover, data.name)
+
+    card.addEventListener('click', function (e) {
+      var t = e.target
+      if (t && t.closest && t.closest('[data-greet-close]')) { e.preventDefault(); dismiss(); return }
+      if (t && t.closest && t.closest('[data-greet-later]')) { e.preventDefault(); dismiss(); return }
+      go()
+    })
+    ;['pointerenter', 'pointerdown', 'focusin', 'keydown'].forEach(function (ev) {
+      card.addEventListener(ev, function () { scheduleCollapse() })
+    })
+  }
+
+  function buildBadge(data) {
+    injectCss()
+    badge = document.createElement('button')
+    badge.type = 'button'
+    badge.className = 'sg-badge'
+    badge.setAttribute('data-greet-badge', '')
+    var tipText = (data.name || 'She') + ' sent you a message'
+    badge.setAttribute('aria-label', tipText)
+    avatarInto(badge, data.cover, data.name)
+    var num = document.createElement('span')
+    num.className = 'sg-num'
+    var unread = parseInt(data.unread, 10)
+    num.textContent = String((isFinite(unread) && unread > 0) ? unread : 1)
+    var tip = document.createElement('span')
+    tip.className = 'sg-tip'
+    tip.textContent = tipText
+    badge.appendChild(num)
+    badge.appendChild(tip)
+    badge.addEventListener('click', function (e) {
+      e.preventDefault()
+      expand()
+    })
+  }
+
+  function collapse() {
+    if (!card || collapsed || dismissed || !card.parentNode) return
+    collapsed = true
+    if (!badge) buildBadge(payload)
+    card.style.display = 'none'
+    document.body.appendChild(badge)
+    var b = badge
+    window.requestAnimationFrame(function () { b.classList.add('sg-in') })
+  }
+
+  /* 用户主动点角标：不再自动收起，避免刚回来又被折叠 */
+  function expand() {
+    collapsed = false
+    if (badge) {
+      var b = badge
+      badge = null
+      b.classList.remove('sg-in')
+      if (b.parentNode) b.parentNode.removeChild(b)
+    }
+    if (!card) return
+    card.style.display = ''
+    card.classList.add('sg-in')
+    var reply = card.querySelector('[data-greet-reply]')
+    if (reply && reply.focus) { try { reply.focus({ preventScroll: true }) } catch (e) { /* 忽略 */ } }
+  }
+
+  function fadeOut(el) {
+    clearTimeout(collapseTimer)
+    el.classList.remove('sg-in')
+    el.classList.add('sg-out')
+    setTimeout(function () {
+      if (el.parentNode) el.parentNode.removeChild(el)
+    }, reduced() ? 60 : 260)
+  }
+
+  function bumpDismiss() {
+    var n = parseInt(readL(COUNT_KEY), 10)
+    n = (isFinite(n) && n > 0 ? n : 0) + 1
+    if (n >= 2) {
+      writeL(MUTE_KEY, String(Date.now() + MUTE_MS))
+      writeL(COUNT_KEY, '0')
+    } else {
+      writeL(COUNT_KEY, String(n))
+    }
+  }
+
+  function dismiss() {
+    if (dismissed) return
+    dismissed = true
+    sendEvent('dismissed')
+    writeS(SESSION_KEY, '1')
+    bumpDismiss()
+    if (badge) {
+      var b = badge
+      badge = null
+      if (b.parentNode) b.parentNode.removeChild(b)
+    }
+    if (card) fadeOut(card)
+    collapsed = false
+  }
+
+  function go() {
+    if (navigating) return
+    navigating = true
+    sendEvent('clicked')
+    var href = (payload && payload.href) ? payload.href : ('./Chat.html?id=' + ((payload && payload.role_key) || ''))
+    try { location.href = href } catch (e) { /* 忽略 */ }
+  }
+
+  function whenVisible(fn) {
+    if (document.visibilityState !== 'hidden') { fn(); return }
+    var onVis = function () {
+      if (document.visibilityState !== 'hidden') {
+        document.removeEventListener('visibilitychange', onVis)
+        fn()
+      }
+    }
+    document.addEventListener('visibilitychange', onVis)
+  }
+
+  function show(data) {
+    if (shown || dismissed) return
+    if (skipped()) return
+    shown = true
+    payload = data
+    build(data)
+    document.body.appendChild(card)
+    var c = card
+    window.requestAnimationFrame(function () { c.classList.add('sg-in') })
+    writeS(SESSION_KEY, '1')
+    sendEvent('shown')
+    scheduleCollapse()
+  }
+
+  function requestGreeting() {
+    var req
+    try {
+      req = fetch(API, { credentials: 'include', cache: 'no-store', headers: { Accept: 'application/json' } })
+    } catch (e) { return }
+    req.then(function (res) {
+      if (!res || res.status !== 200) return null
+      return res.json().then(function (json) { return json }, function () { return null })
+    }).then(function (res) {
+      if (!res || res.code !== '00000' || !res.data) return
+      var data = res.data
+      var delay = parseInt(data.delay, 10)
+      if (!isFinite(delay) || delay < 0) delay = 5
+      delay = Math.min(30, delay)
+      clearTimeout(timer)
+      timer = setTimeout(function () {
+        whenVisible(function () { show(data) })
+      }, delay * 1000)
+    }).catch(function () { /* 接口异常静默退出 */ })
+  }
+
+  function boot() {
+    if (started) return
+    started = true
+    if (skipped()) return
+    requestGreeting()
+  }
+
+  if (document.readyState === 'complete') boot()
+  else window.addEventListener('load', boot, { once: true })
+})()

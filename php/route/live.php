@@ -76,6 +76,8 @@ Route::get('live/customPrice',       '\app\api\controller\Live@customPrice');
 Route::post('live/guestChatStatus',  '\app\api\controller\Live@guestChatStatus');
 Route::get('live/chatHistory',       '\app\api\controller\Live@chatHistory');
 Route::get('live/chatConversations', '\app\api\controller\Live@chatConversations');
+Route::get('live/greeting',          '\app\api\controller\Live@greeting');
+Route::post('live/greetingEvent',    '\app\api\controller\Live@greetingEvent');
 
 // WHEP WebRTC 代理（透传到 MediaMTX）
 Route::post('v1/whep/<app>/<stream>', '\app\api\controller\Whep@index');

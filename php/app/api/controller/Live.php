@@ -19,6 +19,7 @@ use app\live\service\CharacterImageService;
 use app\live\service\ChatSafetyService;
 use app\live\service\EmailVerifyService;
 use app\live\service\FbCapiService;
+use app\live\service\GreetingService;
 use app\live\service\GuestChatPolicy;
 use app\live\service\GuestChatService;
 use app\live\service\JwtService;
@@ -3017,5 +3018,49 @@ final class Live extends BaseController
         }
 
         return [$name, $desc];
+    }
+
+    /**
+     * 首页「角色主动来消息」：返回一条候选；不该弹时 data=null（不报错）
+     * GET /api/live/greeting
+     */
+    public function greeting()
+    {
+        $userId  = $this->optionalAuthUserId();
+        $visitor = GreetingService::resolveVisitorId(
+            (string) $this->request->header('X-Guest-Id', ''),
+            (string) $this->request->ip(),
+            (string) $this->request->header('user-agent', '')
+        );
+
+        return $this->jsonSuccess(GreetingService::pick($userId, $visitor), '成功');
+    }
+
+    /**
+     * 首页浮层事件上报：shown / clicked / dismissed（幂等，失败不影响前端）
+     * POST /api/live/greetingEvent
+     */
+    public function greetingEvent()
+    {
+        $params = $this->request->post();
+        if (!is_array($params) || $params === []) {
+            $params = $this->request->param();
+        }
+
+        $roleKey = $this->normalizeRoleKey((string) ($params['role_key'] ?? ''));
+        $event   = strtolower(trim((string) ($params['event'] ?? '')));
+        if ($roleKey === '' || !in_array($event, ['shown', 'clicked', 'dismissed'], true)) {
+            return $this->jsonFail(ResultCode::PARAM_ERROR, '参数错误');
+        }
+
+        $userId  = $this->optionalAuthUserId();
+        $visitor = GreetingService::resolveVisitorId(
+            (string) $this->request->header('X-Guest-Id', ''),
+            (string) $this->request->ip(),
+            (string) $this->request->header('user-agent', '')
+        );
+        GreetingService::event($userId, $visitor, $roleKey, $event);
+
+        return $this->jsonSuccess(['ok' => true], '成功');
     }
 }
