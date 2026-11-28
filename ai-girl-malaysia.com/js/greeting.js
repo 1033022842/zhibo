@@ -16,7 +16,7 @@
   var API_EVENT = '/api/live/greetingEvent'
 
   var CSS = [
-    '.sg-greet{position:fixed;right:24px;bottom:24px;z-index:118;box-sizing:border-box;width:342px;padding:14px;border:1px solid #33262e;border-radius:18px;background:linear-gradient(180deg,#171320 0%,#0d0a0f 100%);box-shadow:0 18px 46px rgba(0,0,0,.55);font-family:Poppins,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;opacity:0;transform:translateY(10px);transition:opacity .26s ease,transform .26s ease;pointer-events:none}',
+    '.sg-greet{position:fixed;right:24px;bottom:24px;z-index:130;box-sizing:border-box;width:342px;padding:14px;border:1px solid #33262e;border-radius:18px;background:linear-gradient(180deg,#171320 0%,#0d0a0f 100%);box-shadow:0 18px 46px rgba(0,0,0,.55);font-family:Poppins,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;opacity:0;transform:translateY(10px);transition:opacity .26s ease,transform .26s ease;pointer-events:none}',
     '.sg-greet.sg-in{opacity:1;transform:translateY(0);pointer-events:auto}',
     '.sg-greet.sg-out{opacity:0;transform:translateY(6px);pointer-events:none}',
     '.sg-row{display:flex;align-items:flex-start;gap:12px}',
@@ -36,7 +36,7 @@
     '.sg-later{padding:0;border:0;background:none;color:#8d8496;font-family:inherit;font-size:12px;line-height:18px;cursor:pointer}',
     '.sg-x{position:absolute;top:8px;right:8px;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:transparent;color:#6f6678;font-family:inherit;font-size:16px;line-height:24px;text-align:center;cursor:pointer}',
     '.sg-grab{display:none;width:38px;height:4px;margin:0 auto 10px;border-radius:2px;background:#3a2e38}',
-    '.sg-badge{position:fixed;right:24px;bottom:24px;z-index:118;width:58px;height:58px;padding:0;border:1px solid #3a2b34;border-radius:50%;background:#0d0a0f;box-shadow:0 14px 34px rgba(0,0,0,.55);cursor:pointer;opacity:0;transform:scale(.9);transition:opacity .22s ease,transform .22s ease}',
+    '.sg-badge{position:fixed;right:24px;bottom:24px;z-index:130;width:58px;height:58px;padding:0;border:1px solid #3a2b34;border-radius:50%;background:#0d0a0f;box-shadow:0 14px 34px rgba(0,0,0,.55);cursor:pointer;opacity:0;transform:scale(.9);transition:opacity .22s ease,transform .22s ease}',
     '.sg-badge.sg-in{opacity:1;transform:scale(1)}',
     '.sg-badge img{position:absolute;inset:0;display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:center 18%}',
     '.sg-badge .sg-av-fb{position:absolute;inset:0;display:none;width:100%;height:100%;border-radius:50%;background:#2b1f2a;color:#cfc7d6;font-size:19px;font-weight:700;line-height:56px;text-align:center;text-transform:uppercase}',
@@ -45,6 +45,9 @@
     '.sg-num{position:absolute;z-index:2;top:-4px;right:-4px;box-sizing:border-box;min-width:18px;height:18px;padding:0 5px;border:2px solid #0d0a0f;border-radius:9px;background:#e65073;color:#fff;font-family:inherit;font-size:11px;font-weight:700;line-height:14px;text-align:center}',
     '.sg-tip{position:absolute;z-index:3;right:calc(100% + 12px);top:50%;overflow:hidden;max-width:200px;padding:8px 10px;border:1px solid #33262e;border-radius:10px;background:#171320;box-shadow:0 10px 24px rgba(0,0,0,.45);color:#b9b0c2;font-size:11.5px;line-height:15px;white-space:nowrap;text-overflow:ellipsis;transform:translateY(-50%)}',
     '@media (max-width:768px){.sg-greet{left:10px;right:10px;bottom:10px;width:auto;padding:10px 14px 14px}.sg-grab{display:block}.sg-text{-webkit-line-clamp:3}.sg-badge{right:10px;bottom:10px}}',
+    /* 右下角有客服气泡（#fyCsFab, z125）的站点：整体让开，别压住也別被压住 */
+    'html.sg-has-fab .sg-greet{right:100px}html.sg-has-fab .sg-badge{right:100px}',
+    '@media (max-width:768px){html.sg-has-fab .sg-greet{right:10px;bottom:92px}html.sg-has-fab .sg-badge{right:10px;bottom:92px}}',
     '@media (prefers-reduced-motion:reduce){.sg-greet,.sg-badge{transform:none;transition:opacity .18s ease}.sg-greet.sg-in,.sg-badge.sg-in,.sg-greet.sg-out{transform:none}}'
   ].join('')
 
@@ -344,6 +347,7 @@
   function boot() {
     if (started) return
     started = true
+    try { if (document.getElementById('fyCsFab')) document.documentElement.classList.add('sg-has-fab') } catch (e) { /* 忽略 */ }
     if (skipped()) return
     if (promoOpen()) whenPromoClosed(requestGreeting)
     else requestGreeting()
