@@ -188,7 +188,33 @@ class GreetingPushService
             return null;
         }
 
-        $ch = curl_init($this->apiUrl());
+        // 站点可能把 80 端口整体 301 到 443（例如 kisss.ai），此时 http 回源拿到的是
+        // 跳转页而不是 JSON；这里对同一路径再试一次 https，避免问候全部降级成 null。
+        $urls = [$this->apiUrl()];
+        $httpsUrl = preg_replace('#^http://#i', 'https://', $this->apiUrl());
+        if (is_string($httpsUrl) && $httpsUrl !== $this->apiUrl()) {
+            $urls[] = $httpsUrl;
+        }
+
+        foreach ($urls as $url) {
+            $decoded = $this->requestJson($url, $headers);
+            if ($decoded !== null) {
+                return $decoded;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * 请求单个地址并解析 JSON；任何异常形态都返回 null。
+     *
+     * @param array<int, string> $headers
+     * @return array<string, mixed>|null
+     */
+    protected function requestJson(string $url, array $headers): ?array
+    {
+        $ch = curl_init($url);
         if ($ch === false) {
             $this->logWarning('greeting push failed: curl_init returned false');
             return null;
