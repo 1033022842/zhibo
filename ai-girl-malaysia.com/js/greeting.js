@@ -4,18 +4,18 @@
    主路径：/ws/ 服务端推送（site_guest 认证 + greeting_watch，25s 心跳）；
    3 秒无 auth_ok / error / close → 关闭 WS 并降级 GET /api/live/greeting，
    整体最多重连 3 次（退避 1s/2s/4s），其后彻底放弃 WS。
-   未读角标：localStorage sugus.greet.pending 存 24h，刷新 / 重开浏览器仍在。
+   未读角标：localStorage fy.greet.pending 存 24h，刷新 / 重开浏览器仍在。
    接口：GET /api/live/greeting → {code,data}；POST /api/live/greetingEvent {role_key,event,variant} */
 (function () {
   'use strict'
-  if (window.__sugusGreeting) return
-  window.__sugusGreeting = true
+  if (window.__fyGreeting) return
+  window.__fyGreeting = true
 
-  var SESSION_KEY = 'sugus.greet.session'
-  var MUTE_KEY = 'sugus.greet.mute_until'
-  var COUNT_KEY = 'sugus.greet.dismiss_count'
-  var PENDING_KEY = 'sugus.greet.pending'
-  var GUEST_KEY = 'sugus.guest_id'
+  var SESSION_KEY = 'fy.greet.session'
+  var MUTE_KEY = 'fy.greet.mute_until'
+  var COUNT_KEY = 'fy.greet.dismiss_count'
+  var PENDING_KEY = 'fy.greet.pending'
+  var GUEST_KEY = 'fy.guest_id'
   var MUTE_MS = 7 * 24 * 60 * 60 * 1000
   var PENDING_TTL = 24 * 60 * 60 * 1000
   var COLLAPSE_MS = 12000
@@ -163,9 +163,9 @@
   }
 
   function injectCss() {
-    if (document.getElementById('sugusGreetCss')) return
+    if (document.getElementById('fyGreetCss')) return
     var st = document.createElement('style')
-    st.id = 'sugusGreetCss'
+    st.id = 'fyGreetCss'
     st.textContent = CSS
     ;(document.head || document.documentElement).appendChild(st)
   }
