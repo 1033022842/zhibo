@@ -35,8 +35,17 @@ final class GreetingService
     public const EVENT_SHOWN     = 'shown';
     public const EVENT_CLICKED   = 'clicked';
     public const EVENT_DISMISSED = 'dismissed';
+    public const EVENT_ENTERED   = 'entered';   // P1：真的进了 Chat（进聊转化）
 
     private const CONNECTION = 'live_mysql';
+
+    /**
+     * 新列存在性缓存（P1 迁移 upgrade_greeting_p1.sql 没跑时线上是老表结构）：
+     * 第一次带新列的写入撞到 42S22/1054 后置 false，后续直接走旧结构，
+     * 避免每条日志都先失败一次再重试。
+     */
+    private static bool $logHasVariant = true;
+    private static bool $logHasEntered = true;
 
     /** 首页 canonical 角色批次（2026-11 新批次） */
     private const HOME_ID_MIN = 88;
@@ -121,11 +130,11 @@ final class GreetingService
     }
 
     /**
-     * 上报浮层事件（shown / clicked / dismissed），幂等、失败不影响前端。
+     * 上报浮层事件（shown / clicked / dismissed / entered），幂等、失败不影响前端。
      */
     public static function event(int $userId, string $visitorId, string $roleKey, string $event): bool
     {
-        if ($roleKey === '' || !in_array($event, [self::EVENT_SHOWN, self::EVENT_CLICKED, self::EVENT_DISMISSED], true)) {
+        if ($roleKey === '' || !in_array($event, [self::EVENT_SHOWN, self::EVENT_CLICKED, self::EVENT_DISMISSED, self::EVENT_ENTERED], true)) {
             return false;
         }
 
@@ -137,9 +146,9 @@ final class GreetingService
                 ->find();
 
             if (!is_array($row)) {
-                // 日志被清理 / 直接调事件：至少把 shown 补上，clicked、dismissed 无处可挂就丢弃
+                // 日志被清理 / 直接调事件：至少把 shown 补上，clicked、dismissed、entered 无处可挂就丢弃
                 if ($event === self::EVENT_SHOWN) {
-                    self::insertLog($userId, $visitorId, $roleKey, '');
+                    self::insertLog($userId, $visitorId, $roleKey, '', self::variantKey($userId, $visitorId));
                     return true;
                 }
                 return false;
@@ -152,6 +161,8 @@ final class GreetingService
                 Db::connect(self::CONNECTION)->table('lp_greeting_log')->where('id', $id)->update(['clicked_at' => $now]);
             } elseif ($event === self::EVENT_DISMISSED) {
                 Db::connect(self::CONNECTION)->table('lp_greeting_log')->where('id', $id)->update(['dismissed' => 1]);
+            } elseif ($event === self::EVENT_ENTERED) {
+                self::markEntered($id, $now);
             } elseif ((int) ($row['shown_at'] ?? 0) <= 0) {
                 Db::connect(self::CONNECTION)->table('lp_greeting_log')->where('id', $id)->update(['shown_at' => $now]);
             }
@@ -161,6 +172,19 @@ final class GreetingService
             Log::warning('[greeting] event failed: ' . $e->getMessage());
             return false;
         }
+    }
+
+    /**
+     * A/B 变体：A=卡片优先（现有体验），B=角标优先（前端另做）。
+     *
+     * 种子取主体本身（登录 u<id>、游客 v<visitor>）：同一主体永远同一组，
+     * 不会因为刷新/跨天跳组，保证看板上 A/B 两臂的人群是稳定的。
+     */
+    public static function variantKey(int $userId, string $visitorId): string
+    {
+        $seed = $userId > 0 ? 'u' . $userId : 'v' . self::normalizeVisitor($visitorId);
+
+        return crc32($seed) % 2 === 0 ? 'A' : 'B';
     }
 
     /**
@@ -443,15 +467,16 @@ final class GreetingService
 
     /**
      * @param array{role_key:string,name:string,cover:string,href:string,mood:string} $role
-     * @return array{role_key:string,name:string,cover:string,text:string,href:string,source:string,delay:int,unread:int}
+     * @return array{role_key:string,name:string,cover:string,text:string,href:string,source:string,variant:string,delay:int,unread:int}
      */
     private static function payload(array $role, string $source, int $userId, string $visitorId): array
     {
         $roleKey = (string) $role['role_key'];
         $text    = self::textFor($roleKey, (string) ($role['mood'] ?? ''), (string) $role['name']);
+        $variant = self::variantKey($userId, $visitorId);
 
         // 先拿到文案再落记录：文案查询失败时不会白占 24h 频控
-        self::insertLog($userId, $visitorId, $roleKey, $source);
+        self::insertLog($userId, $visitorId, $roleKey, $source, $variant);
 
         return [
             'role_key' => $roleKey,
@@ -460,6 +485,7 @@ final class GreetingService
             'text'     => $text,
             'href'     => (string) $role['href'],
             'source'   => $source,
+            'variant'  => $variant,
             'delay'    => self::DELAY_BY_SOURCE[$source] ?? 6,
             'unread'   => 1,
         ];
@@ -479,10 +505,13 @@ final class GreetingService
 
     /**
      * pick 命中时立刻落一条记录：24h 频控靠它，前端 shown 事件只做补写。
+     *
+     * variant 是 P1 新增列：迁移没跑时第一次带列写入会 42S22/1054，
+     * 这里退回老结构再写一次，并把「列缺失」记进静态标记，后续不再逐条重试。
      */
-    private static function insertLog(int $userId, string $visitorId, string $roleKey, string $source): void
+    private static function insertLog(int $userId, string $visitorId, string $roleKey, string $source, string $variant = ''): void
     {
-        Db::connect(self::CONNECTION)->table('lp_greeting_log')->insert([
+        $row = [
             'user_id'    => max(0, $userId),
             'visitor'    => $userId > 0 ? '' : $visitorId,
             'role_key'   => $roleKey,
@@ -490,7 +519,69 @@ final class GreetingService
             'shown_at'   => time(),
             'clicked_at' => 0,
             'dismissed'  => 0,
-        ]);
+        ];
+
+        if (self::$logHasVariant && $variant !== '') {
+            try {
+                Db::connect(self::CONNECTION)->table('lp_greeting_log')->insert($row + ['variant' => $variant]);
+                return;
+            } catch (\Throwable $e) {
+                if (self::isMissingColumn($e, 'variant')) {
+                    self::$logHasVariant = false;
+                    Log::warning('[greeting] lp_greeting_log.variant 列不存在，降级为旧结构写入: ' . $e->getMessage());
+                } else {
+                    // 非缺列错误（锁等待/连接抖动等）也退回一次，避免这条日志直接丢掉
+                    Log::warning('[greeting] 带 variant 写入失败，退回旧结构重试: ' . $e->getMessage());
+                }
+            }
+        }
+
+        Db::connect(self::CONNECTION)->table('lp_greeting_log')->insert($row);
+    }
+
+    /**
+     * 写 entered_at（进聊转化）。列缺失时按「只更新其它字段」降级：
+     * 把还是 0 的 shown_at 补上，保证这条日志至少有一次有效时间戳，
+     * 不会因为迁移没跑让整个事件报错。
+     */
+    private static function markEntered(int $id, int $now): void
+    {
+        if (self::$logHasEntered) {
+            try {
+                Db::connect(self::CONNECTION)->table('lp_greeting_log')->where('id', $id)->update(['entered_at' => $now]);
+                return;
+            } catch (\Throwable $e) {
+                if (!self::isMissingColumn($e, 'entered_at')) {
+                    throw $e;
+                }
+                self::$logHasEntered = false;
+                Log::warning('[greeting] lp_greeting_log.entered_at 列不存在，降级只补 shown_at: ' . $e->getMessage());
+            }
+        }
+
+        Db::connect(self::CONNECTION)->table('lp_greeting_log')
+            ->where('id', $id)
+            ->where('shown_at', 0)
+            ->update(['shown_at' => $now]);
+    }
+
+    /**
+     * 判断异常是不是「列不存在」：PDO 的 SQLSTATE 42S22 / MySQL errno 1054，
+     * 以及部分驱动只在 message 里带 SQLSTATE 的情况。
+     */
+    private static function isMissingColumn(\Throwable $e, string $column): bool
+    {
+        $code = (string) $e->getCode();
+        if ($code === '42S22' || $code === '1054') {
+            return true;
+        }
+
+        $message = $e->getMessage();
+        if (strpos($message, '42S22') !== false) {
+            return true;
+        }
+
+        return stripos($message, 'Unknown column') !== false && stripos($message, $column) !== false;
     }
 
     private static function normalizeVisitor(string $visitorId): string

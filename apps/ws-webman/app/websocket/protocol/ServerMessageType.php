@@ -18,4 +18,6 @@ final class ServerMessageType
     public const STREAM_RELOAD = 'stream_reload';
     public const INTERACTION_READY = 'interaction_ready';
     public const INTERACTION_ENDED = 'interaction_ended';
+    /** 首页角色主动来消息：data 为问候内容，data=null 表示这次没有可发的 */
+    public const GREETING = 'greeting';
 }

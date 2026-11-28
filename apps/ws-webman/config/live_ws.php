@@ -12,4 +12,7 @@ return [
     'broadcast_poll_interval' => 1,
     'ai_task_stream_key' => getenv('AI_TASK_STREAM_KEY') ?: 'stream:ai:tasks',
     'ai_task_group' => getenv('AI_TASK_GROUP') ?: 'ai-workers',
+    // 首页「角色主动来消息」取数接口：本机 PHP（nginx :80）按 Host 路由到对应站点。
+    // 本部署没装 vlucas/phpdotenv，也没有 env() 助手，沿用其它键的 getenv() 写法。
+    'greeting_api' => getenv('LIVE_WS_GREETING_API') ?: 'http://127.0.0.1/api/live/greeting',
 ];

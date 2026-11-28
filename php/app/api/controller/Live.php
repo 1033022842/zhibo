@@ -3028,7 +3028,7 @@ final class Live extends BaseController
     {
         $userId  = $this->optionalAuthUserId();
         $visitor = GreetingService::resolveVisitorId(
-            (string) $this->request->header('X-Guest-Id', ''),
+            $this->greetingGuestId(),
             (string) $this->request->ip(),
             (string) $this->request->header('user-agent', '')
         );
@@ -3037,7 +3037,8 @@ final class Live extends BaseController
     }
 
     /**
-     * 首页浮层事件上报：shown / clicked / dismissed（幂等，失败不影响前端）
+     * 首页浮层事件上报：shown / clicked / dismissed / entered（幂等，失败不影响前端）
+     * entered = 用户真的进了 Chat（P1 进聊转化埋点）
      * POST /api/live/greetingEvent
      */
     public function greetingEvent()
@@ -3049,18 +3050,34 @@ final class Live extends BaseController
 
         $roleKey = $this->normalizeRoleKey((string) ($params['role_key'] ?? ''));
         $event   = strtolower(trim((string) ($params['event'] ?? '')));
-        if ($roleKey === '' || !in_array($event, ['shown', 'clicked', 'dismissed'], true)) {
+        if ($roleKey === '' || !in_array($event, ['shown', 'clicked', 'dismissed', 'entered'], true)) {
             return $this->jsonFail(ResultCode::PARAM_ERROR, '参数错误');
         }
 
         $userId  = $this->optionalAuthUserId();
         $visitor = GreetingService::resolveVisitorId(
-            (string) $this->request->header('X-Guest-Id', ''),
+            $this->greetingGuestId($params),
             (string) $this->request->ip(),
             (string) $this->request->header('user-agent', '')
         );
         GreetingService::event($userId, $visitor, $roleKey, $event);
 
         return $this->jsonSuccess(['ok' => true], '成功');
+    }
+
+    /**
+     * 首页浮层的访客标识：优先请求头（fetch 能带），其次请求体（sendBeacon 带不了头）。
+     *
+     * WS 主路径由网关把 X-Guest-Id 转发给 /api/live/greeting，浏览器回退路径和事件上报
+     * 必须用同一个值，否则 24h 频控与点击/进聊埋点会各算各的。
+     */
+    private function greetingGuestId(array $params = []): string
+    {
+        $guest = trim((string) $this->request->header('X-Guest-Id', ''));
+        if ($guest === '') {
+            $guest = trim((string) ($params['guest_id'] ?? $this->request->param('guest_id', '')));
+        }
+
+        return $guest;
     }
 }

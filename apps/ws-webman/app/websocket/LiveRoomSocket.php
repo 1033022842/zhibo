@@ -5,6 +5,7 @@ namespace app\websocket;
 
 use app\service\ChatService;
 use app\service\GiftService;
+use app\service\GreetingPushService;
 use app\service\JwtAuthService;
 use app\service\PresenceService;
 use app\service\RoomRealtimeService;
@@ -13,12 +14,14 @@ use app\websocket\protocol\ClientMessageType;
 use app\websocket\protocol\MessageBuilder;
 use app\websocket\protocol\ServerMessageType;
 use Workerman\Connection\TcpConnection;
+use Workerman\Protocols\Http\Request;
 use Workerman\Timer;
 
 final class LiveRoomSocket
 {
     private ChatService $chatService;
     private GiftService $giftService;
+    private GreetingPushService $greetingPushService;
     private JwtAuthService $jwtAuthService;
     private RoomRealtimeService $roomRealtimeService;
     private PresenceService $presenceService;
@@ -27,6 +30,7 @@ final class LiveRoomSocket
     {
         $this->chatService = new ChatService();
         $this->giftService = new GiftService();
+        $this->greetingPushService = new GreetingPushService();
         $this->jwtAuthService = new JwtAuthService();
         $this->roomRealtimeService = new RoomRealtimeService();
         $this->presenceService = new PresenceService();
@@ -61,6 +65,24 @@ final class LiveRoomSocket
         WsSessionManager::boot($connection);
     }
 
+    /**
+     * 握手钩子（worker_bind 自动挂到 onWebSocketConnect）。
+     *
+     * 记下握手域名：nginx 把 /ws/ 反代到 127.0.0.1:8788 后，问候回源请求必须
+     * 带上站点域名当 Host，否则 PHP 侧会落到默认站点。Workerman 5 不把握手
+     * Request 留在连接上，只能在这里抄一份。
+     */
+    public function onWebSocketConnect(TcpConnection $connection, Request $request): void
+    {
+        $this->context($connection)->handshakeHost = (string) ($request->host(true) ?? '');
+    }
+
+    /** 进程退出前清掉所有问候定时器 */
+    public function onWorkerStop($worker = null): void
+    {
+        $this->greetingPushService->forgetAll();
+    }
+
     public function onMessage(TcpConnection $connection, $payload): void
     {
         $message = json_decode((string) $payload, true);
@@ -86,18 +108,37 @@ final class LiveRoomSocket
             return;
         }
 
+        $session = $this->sessionOf($connection);
+
+        // 权限隔离：站点游客（首页浮层那种只凭 guest_id 进来的身份）只买通了
+        // 「鉴权 / 心跳 / 问候订阅」三条通道，进房、弹幕、送礼一律拒掉，
+        // 免得一个随手可造的 guest_id 蹭到房间能力。
+        if (($session['auth_mode'] ?? '') === 'site_guest'
+            && !in_array($type, [
+                ClientMessageType::AUTH,
+                ClientMessageType::HEARTBEAT,
+                ClientMessageType::GREETING_WATCH,
+            ], true)) {
+            $connection->send(MessageBuilder::error($traceId, '无权限', 'WS0403'));
+            return;
+        }
+
         match ($type) {
             ClientMessageType::HEARTBEAT => $this->handleHeartbeat($connection, $traceId),
             ClientMessageType::JOIN_ROOM => $this->handleJoinRoom($connection, $message, $traceId),
             ClientMessageType::LEAVE_ROOM => $this->handleLeaveRoom($connection, $traceId),
             ClientMessageType::SEND_CHAT => $this->handleSendChat($connection, $message, $traceId),
             ClientMessageType::SEND_GIFT => $this->handleSendGift($connection, $message, $traceId),
+            ClientMessageType::GREETING_WATCH => $this->greetingPushService->watch($connection, $session, $traceId),
             default => $connection->send(MessageBuilder::error($traceId, '暂不支持的消息类型')),
         };
     }
 
     public function onClose(TcpConnection $connection): void
     {
+        // 连接没了，问候定时器必须一起撤：否则到点后往已关闭的连接 send
+        $this->greetingPushService->forget($connection);
+
         // 先把用户连接拆下来：remaining 为 0 说明是该用户的最后一个连接
         [$userId, $remaining] = WsSessionManager::detachUser($connection);
 
@@ -128,12 +169,19 @@ final class LiveRoomSocket
         }
 
         if (!$payload) {
+            // 首页浮层这类「站点游客」：本地生成 guest_id 即可鉴权，但只拿到问候推送权限
+            $payload = $this->verifySiteGuestIdentity($message);
+        }
+
+        if (!$payload) {
             $connection->send(MessageBuilder::error($traceId, 'Token 无效', 'WS0401'));
             $connection->close();
             return;
         }
 
         WsSessionManager::authenticate($connection, $payload);
+        // WsSessionManager 只落 user_id/user_no/nickname，鉴权扩展字段另存一份在连接上
+        $this->rememberAuthExtras($connection, $payload, $token);
 
         // 鉴权通过即登记为在线（后台会员列表的「在线」）
         $userId = (int) ($payload['user_id'] ?? 0);
@@ -147,6 +195,40 @@ final class LiveRoomSocket
             'nickname' => $payload['nickname'],
             'auth_mode' => $payload['auth_mode'] ?? 'user',
         ]));
+    }
+
+    /**
+     * 站点游客身份：auth_mode=site_guest + 合法 guest_id 即通过。
+     *
+     * guest_id 由前端本地生成（localStorage），只当「同一访客分桶」用，不是安全凭证；
+     * 所以这里给它单独的 auth_mode，路由层据此把房间能力全部挡掉。
+     */
+    private function verifySiteGuestIdentity(array $message): ?array
+    {
+        if ((string) ($message['auth_mode'] ?? '') !== 'site_guest') {
+            return null;
+        }
+
+        $guestId = (string) ($message['guest_id'] ?? '');
+        if (preg_match('/^[A-Za-z0-9_-]{1,64}$/', $guestId) !== 1) {
+            return null;
+        }
+
+        $payload = [
+            'user_id' => 0,
+            'user_no' => 'guest_' . substr(sha1($guestId), 0, 12),
+            'nickname' => 'Guest',
+            'auth_mode' => 'site_guest',
+            'guest_id' => $guestId,
+        ];
+
+        // 登录态也可能走这条路（JWT 过期时前端不阻塞问候），原始 token 一并留着
+        $token = trim((string) ($message['token'] ?? ''));
+        if ($token !== '') {
+            $payload['access_token'] = $token;
+        }
+
+        return $payload;
     }
 
     private function verifyGuestPlayToken(array $message): ?array
@@ -364,6 +446,53 @@ final class LiveRoomSocket
             ),
             default => null,
         };
+    }
+
+    /**
+     * 连接的临时上下文（Workerman 在 TcpConnection 构造时就建好了，这里只做空值兜底）。
+     */
+    private function context(TcpConnection $connection): \stdClass
+    {
+        if ($connection->context === null) {
+            $connection->context = new \stdClass();
+        }
+
+        return $connection->context;
+    }
+
+    /**
+     * 记住鉴权扩展字段：session 只存 user_id/user_no/nickname，
+     * 但权限隔离和问候回源还要 auth_mode / guest_id / access_token。
+     */
+    private function rememberAuthExtras(TcpConnection $connection, array $payload, string $token): void
+    {
+        $context = $this->context($connection);
+        $context->authMode = (string) ($payload['auth_mode'] ?? 'user');
+        $context->guestId = (string) ($payload['guest_id'] ?? '');
+
+        // 登录用户：把原始 token 留着，回源 PHP 时用 Authorization 识别本人
+        $accessToken = (string) ($payload['access_token'] ?? '');
+        if ($accessToken === '') {
+            $accessToken = $token;
+        }
+        $context->accessToken = $accessToken;
+    }
+
+    /**
+     * 合并出「完整 session」：WsSessionManager 的会话 + 连接上的鉴权扩展字段。
+     *
+     * @return array<string, mixed>
+     */
+    private function sessionOf(TcpConnection $connection): array
+    {
+        $session = WsSessionManager::session($connection);
+        $context = $connection->context;
+
+        $session['auth_mode'] = (string) ($context->authMode ?? 'user');
+        $session['guest_id'] = (string) ($context->guestId ?? '');
+        $session['access_token'] = (string) ($context->accessToken ?? '');
+
+        return $session;
     }
 
     private function logError(string $msg): void
