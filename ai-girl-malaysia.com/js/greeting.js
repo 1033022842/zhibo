@@ -96,8 +96,25 @@
     if (muted()) return true
     var s = readS(SESSION_KEY)
     if (s !== null && s !== '') return true
-    if (document.querySelector('.c-promo.open')) return true
     return false
+  }
+
+  /** 营销弹窗在场时不叠层：等它关掉再弹，不直接放弃 */
+  function promoOpen() {
+    return !!document.querySelector('.c-promo.open')
+  }
+
+  function whenPromoClosed(fn) {
+    var tries = 0
+    var t = setInterval(function () {
+      tries += 1
+      if (!promoOpen()) {
+        clearInterval(t)
+        fn()
+      } else if (tries > 75) {
+        clearInterval(t)
+      }
+    }, 800)
   }
 
   function injectCss() {
@@ -288,6 +305,10 @@
   function show(data) {
     if (shown || dismissed) return
     if (skipped()) return
+    if (promoOpen()) {
+      whenPromoClosed(function () { show(data) })
+      return
+    }
     shown = true
     payload = data
     build(data)
@@ -324,7 +345,8 @@
     if (started) return
     started = true
     if (skipped()) return
-    requestGreeting()
+    if (promoOpen()) whenPromoClosed(requestGreeting)
+    else requestGreeting()
   }
 
   if (document.readyState === 'complete') boot()
