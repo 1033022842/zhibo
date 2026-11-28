@@ -353,6 +353,8 @@
     else requestGreeting()
   }
 
-  if (document.readyState === 'complete') boot()
-  else window.addEventListener('load', boot, { once: true })
+  /* 用 DOMContentLoaded 而不是 load：首页图片多，load 可能 20s 后才触发，
+     再叠加 delay 会让“她来找你”变成半分钟后才出现 */
+  if (document.readyState === 'complete' || document.readyState === 'interactive') boot()
+  else document.addEventListener('DOMContentLoaded', boot, { once: true })
 })()
