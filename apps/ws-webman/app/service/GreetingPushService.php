@@ -189,15 +189,24 @@ class GreetingPushService
         }
 
         // 站点可能把 80 端口整体 301 到 443（例如 kisss.ai），此时 http 回源拿到的是
-        // 跳转页而不是 JSON；这里对同一路径再试一次 https，避免问候全部降级成 null。
-        $urls = [$this->apiUrl()];
+        // 跳转页而不是 JSON。依次尝试：http 回源 → https 回源 → https + 站点域名（解析到本机）。
+        // 最后一种带上了正确 SNI 与 Host，能穿过只认域名的 vhost。
+        $attempts = [[$this->apiUrl(), null]];
+
         $httpsUrl = preg_replace('#^http://#i', 'https://', $this->apiUrl());
         if (is_string($httpsUrl) && $httpsUrl !== $this->apiUrl()) {
-            $urls[] = $httpsUrl;
+            $attempts[] = [$httpsUrl, null];
+            $siteHost = $this->hostFromHeaders($headers);
+            if ($siteHost !== '') {
+                $byName = preg_replace('#^https?://[^/]+#i', 'https://' . $siteHost, $this->apiUrl());
+                if (is_string($byName)) {
+                    $attempts[] = [$byName, [$siteHost . ':443:127.0.0.1']];
+                }
+            }
         }
 
-        foreach ($urls as $url) {
-            $decoded = $this->requestJson($url, $headers);
+        foreach ($attempts as $attempt) {
+            $decoded = $this->requestJson($attempt[0], $headers, $attempt[1]);
             if ($decoded !== null) {
                 return $decoded;
             }
@@ -207,12 +216,32 @@ class GreetingPushService
     }
 
     /**
+     * 从请求头里取出 Host（去掉端口），拿不到就返回空串。
+     *
+     * @param array<int, string> $headers
+     */
+    protected function hostFromHeaders(array $headers): string
+    {
+        foreach ($headers as $line) {
+            if (stripos($line, 'Host:') === 0) {
+                $host = trim(substr($line, 5));
+                $host = preg_replace('#:\d+$#', '', $host);
+                if (is_string($host) && preg_match('#^[A-Za-z0-9.-]+$#', $host)) {
+                    return $host;
+                }
+            }
+        }
+
+        return '';
+    }
+
+    /**
      * 请求单个地址并解析 JSON；任何异常形态都返回 null。
      *
      * @param array<int, string> $headers
      * @return array<string, mixed>|null
      */
-    protected function requestJson(string $url, array $headers): ?array
+    protected function requestJson(string $url, array $headers, ?array $resolve = null): ?array
     {
         $ch = curl_init($url);
         if ($ch === false) {
@@ -220,15 +249,21 @@ class GreetingPushService
             return null;
         }
 
-        curl_setopt_array($ch, [
+        $options = [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => self::REQUEST_TIMEOUT,
             CURLOPT_CONNECTTIMEOUT => self::CONNECT_TIMEOUT,
             CURLOPT_HTTPHEADER => $headers,
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_SSL_VERIFYHOST => 0,
             CURLOPT_HTTPGET => true,
-        ]);
+        ];
+        if ($resolve !== null && $resolve !== []) {
+            $options[CURLOPT_RESOLVE] = $resolve;
+        }
+
+        curl_setopt_array($ch, $options);
 
         $body = curl_exec($ch);
         $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
