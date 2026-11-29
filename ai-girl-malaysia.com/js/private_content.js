@@ -196,7 +196,7 @@
         var posterClass = 'w-full h-full object-cover object-top pointer-events-none'
         // 锁定态用轻模糊 teaser：站点的 Tailwind 构建产物里没有 blur-[3px] 这类任意值工具类，
         // 靠 class 是空操作，必须用内联样式才真正生效（2026-11-27 按用户反馈把 7px 降到 3px）。
-        var posterStyle = (unlocked || vipUnblur()) ? '' : ' style="filter:blur(3px);transform:scale(1.04)"'
+        var posterStyle = (unlocked || vipUnblur()) ? '' : ' style="filter:blur(6px);transform:scale(1.06)"'
 
         return '<div id="private-content-card-' + esc(item.id) + '" data-private-card="' + esc(item.id) + '" class="relative w-full aspect-[9/16] rounded-2xl overflow-hidden bg-[#14171B] group ">' +
             '<div id="content_pack_' + esc(item.id) + '" class="absolute inset-0">' +
