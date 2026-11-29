@@ -64,6 +64,8 @@ Route::get('live/registerConfig',    '\app\api\controller\Live@registerConfig');
 Route::get('live/popupConfig',       '\app\api\controller\Live@popupConfig');
 // 站点首页（后台可把 / 指到任意页面；空=默认 index.html）
 Route::get('live/siteConfig',        '\app\api\controller\Live@siteConfig');
+// 落地页入口模式：landing.html 读它决定「直接跳转」还是「只改 CTA 指向」
+Route::get('live/landingConfig',     '\app\api\controller\Live@landingConfig');
 Route::post('live/sendEmailCode',    '\app\api\controller\Live@sendEmailCode');
 Route::post('live/sendPasswordResetCode', '\app\api\controller\Live@sendPasswordResetCode');
 Route::post('live/resetPassword',    '\app\api\controller\Live@resetPassword');

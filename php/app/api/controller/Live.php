@@ -23,6 +23,7 @@ use app\live\service\GreetingService;
 use app\live\service\GuestChatPolicy;
 use app\live\service\GuestChatService;
 use app\live\service\JwtService;
+use app\live\service\LandingConfigService;
 use app\live\service\UserService;
 use app\live\service\UserSettingService;
 use app\live\service\UserPersonaService;
@@ -208,6 +209,25 @@ final class Live extends BaseController
         return $this->jsonSuccess([
             'home_page' => $ok ? $page : '',
             'default'   => 'Home.html',
+        ])->header(['Cache-Control' => 'no-store']);
+    }
+
+    /**
+     * 落地页配置（后台「内容运营 → 落地页设置」）
+     * GET /api/live/landingConfig
+     *
+     * landing.html 打开时读它：
+     *   mode=redirect → 立刻 location.replace(target)，落地页不留停留
+     *   mode=landing  → 只把页内 CTA（Home / index / Chat）改写成 target
+     * 存储异常 / 值不合法都退回 landing + ./Home.html，前端永远有可用配置。
+     */
+    public function landingConfig()
+    {
+        $cfg = LandingConfigService::read();
+
+        return $this->jsonSuccess([
+            'mode'   => $cfg['mode'],
+            'target' => $cfg['target'],
         ])->header(['Cache-Control' => 'no-store']);
     }
 
