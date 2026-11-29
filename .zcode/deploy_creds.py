@@ -48,6 +48,8 @@ _BASE = {
     "kelymi": {"host": "172.81.99.42", "port": 22, "user": "root",
                "db": "live_platform", "db_user": "root", "key": DEFAULT_KEY},
     # 2026-11-10 旧机（103.217.252.52）故障后迁到新服务器，SSH 端口 20203
+    # 111.90.150.230 才是线上机（kisss.ai 解析到它）；103.217.252.52
+    # （hostname kiss.ai）即将到期、代码是旧版，不要再当部署或验证目标（2026-11-29 客户确认）
     # kiss 的库用户与其他三站不同，是 live_platform
     "kiss": {"host": "111.90.150.230", "port": 20203, "user": "root",
              "db": "live_platform", "db_user": "live_platform", "key": DEFAULT_KEY},
