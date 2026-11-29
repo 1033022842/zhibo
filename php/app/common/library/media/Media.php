@@ -147,9 +147,13 @@ final class Media
         $key  = self::keyFor($path);
         $base = rtrim((string) self::config()['endpoint'], '/');
 
+        // 素材版本号：同名对象覆盖后靠它换缓存键（见 config/media.php 的 version 注释）
+        $ver = trim((string) (self::config()['version'] ?? ''));
+        $verQs = $ver !== '' ? '?v=' . rawurlencode($ver) : '';
+
         // 公开素材不加签名（/pub/ 本来就不校验，且未签名更适合 CDN 长缓存）
         if (self::isPublic(self::relPath($path))) {
-            return $base . '/' . self::encodePath($key);
+            return $base . '/' . self::encodePath($key) . $verQs;
         }
 
         // 桶必须 ≥ CDN 缓存 max-age，否则 URL 频繁变化会让缓存全部失效（见 config/media.php）
@@ -161,7 +165,8 @@ final class Media
         $exp  = (int) (ceil(($now + 1) / $bucket) * $bucket) + $ttl;
         $sig  = self::sign('/' . $key, $exp);
 
-        return $base . '/' . self::encodePath($key) . '?e=' . $exp . '&s=' . $sig;
+        return $base . '/' . self::encodePath($key) . '?e=' . $exp . '&s=' . $sig
+            . ($ver !== '' ? '&v=' . rawurlencode($ver) : '');
     }
 
     /** 是否已经是存储端地址（/sec|/pub/<project>/...） */
