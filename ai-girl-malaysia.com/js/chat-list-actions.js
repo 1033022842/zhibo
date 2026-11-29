@@ -1,5 +1,5 @@
 /* Chat 页左侧历史会话列表：左滑操作区（Pin / Unpin / Delete）+ 置顶排序
- * - 触摸/鼠标按住左拖露出右侧操作区，阈值 48px，最大位移 120px（translateX）
+ * - 触摸/鼠标按住左拖露出右侧操作区，阈值 48px，最大位移 104px（translateX）
  * - 置顶写入 localStorage['fy.pin']（JSON 数组，存会话 id 字符串）
  * - 列表重渲染后由 MutationObserver 自动重新挂载；WeakSet 防重复绑定
  * - Delete 复用原有 [data-delete-conv] 的 click，不自行弹确认框
@@ -9,7 +9,7 @@
   'use strict'
 
   var PIN_KEY = 'fy.pin'
-  var ACTION_W = 120
+  var ACTION_W = 104
   var THRESHOLD = 48
   var DRAG_START = 6
 
@@ -25,21 +25,36 @@
     '#message-list a.chat-obj.fy-conv .fy-conv-inner{position:relative;z-index:1;display:flex;',
     'align-items:center;gap:14px;width:100%;min-width:0;box-sizing:border-box;background:inherit;',
     'transition:transform .22s cubic-bezier(.2,.7,.3,1),padding-left .22s cubic-bezier(.2,.7,.3,1);will-change:transform}',
-    '#message-list a.chat-obj.fy-conv.fy-conv-open .fy-conv-inner{padding-left:120px}',
     '#message-list a.chat-obj.fy-conv.fy-conv-dragging .fy-conv-inner{transition:none}',
-    '#message-list .fy-conv-actions{position:absolute;z-index:0;top:9px;bottom:9px;right:10px;',
-    'width:120px;display:flex;align-items:stretch;gap:6px}',
-    '#message-list .fy-conv-actions button{flex:1 1 0;min-width:0;padding:0 4px;border-radius:8px;',
-    'border:1px solid #e75275;background:#303030;color:#e75275;font-family:"Poppins",sans-serif;',
-    'font-size:12px;font-weight:600;line-height:1;cursor:pointer;display:inline-flex;',
-    'align-items:center;justify-content:center}',
-    '#message-list .fy-conv-actions .fy-conv-del{background:#e75275;border-color:#e75275;color:#fff}',
-    '#message-list .fy-conv-actions button:active{filter:brightness(1.08)}',
+    '#message-list a.chat-obj.fy-conv{background:transparent!important;border-color:transparent!important;',
+    'border-radius:12px!important;box-shadow:none;transition:background .16s ease,box-shadow .16s ease}',
+    '#message-list a.chat-obj.fy-conv:hover{background:rgba(255,255,255,.05)!important}',
+    '#message-list a.chat-obj.fy-conv.active{background:rgba(255,255,255,.07)!important;',
+    'border-color:transparent!important;box-shadow:none;padding:9px 10px!important}',
+    '#message-list a.chat-obj.fy-conv.active:before{content:"";position:absolute;left:0;top:9px;bottom:9px;',
+    'width:3px;border-radius:0 3px 3px 0;background:#e75275;z-index:2}',
+    '#message-list a.chat-obj.fy-conv.active .fy-conv-name{color:#fff}',
+    '#message-list .fy-conv-actions{position:absolute;z-index:0;top:50%;right:12px;',
+    'transform:translateY(-50%);width:92px;display:flex;align-items:center;gap:8px;',
+    'opacity:0;pointer-events:none;transition:opacity .18s ease}',
+    '#message-list a.chat-obj.fy-conv.fy-conv-open .fy-conv-actions,',
+    '#message-list a.chat-obj.fy-conv.fy-conv-dragging .fy-conv-actions{opacity:1;pointer-events:auto}',
+    '#message-list .fy-conv-actions button{flex:0 0 auto;width:42px;height:42px;padding:0;',
+    'border-radius:999px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);',
+    'color:#c9c9ce;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;',
+    'transition:background .15s ease,color .15s ease,border-color .15s ease}',
+    '#message-list .fy-conv-actions button svg{display:block;width:18px;height:18px}',
+    '#message-list .fy-conv-actions button:hover{background:rgba(255,255,255,.14);color:#fff}',
+    '#message-list .fy-conv-actions .fy-conv-del:hover{background:rgba(231,82,117,.18);',
+    'border-color:rgba(231,82,117,.5);color:#ff7b9c}',
+    '#message-list .fy-conv-actions .fy-conv-pin[aria-pressed="true"]{background:rgba(231,82,117,.16);',
+    'border-color:rgba(231,82,117,.45);color:#ff8aa8}',
     '#message-list .fy-conv-actions button:focus-visible{outline:2px solid #e75275;outline-offset:2px}',
     '#message-list a.chat-obj.fy-conv-pinned .fy-conv-top{display:flex;align-items:center;gap:6px}',
+    '#message-list a.chat-obj.fy-conv-pinned .fy-conv-name{flex:0 1 auto;min-width:0}',
     '#message-list .fy-conv-pin-badge{flex:0 0 auto;display:inline-flex;align-items:center;',
-    'justify-content:center;width:14px;height:14px;color:#e75275;margin-left:2px}',
-    '#message-list .fy-conv-pin-badge svg{display:block;width:14px;height:14px}',
+    'justify-content:center;width:13px;height:13px;color:#ff8aa8;margin-left:2px;opacity:.9}',
+    '#message-list .fy-conv-pin-badge svg{display:block;width:13px;height:13px}',
     '#message-list a.chat-obj.fy-conv img{-webkit-user-drag:none;user-drag:none}'
   ].join('')
 
@@ -103,6 +118,22 @@
     return svg
   }
 
+  function makeTrashSvg() {
+    var NS = 'http://www.w3.org/2000/svg'
+    var svg = document.createElementNS(NS, 'svg')
+    svg.setAttribute('viewBox', '0 0 24 24')
+    svg.setAttribute('aria-hidden', 'true')
+    svg.setAttribute('focusable', 'false')
+    var path = document.createElementNS(NS, 'path')
+    path.setAttribute('fill', 'currentColor')
+    path.setAttribute(
+      'd',
+      'M9 3a1 1 0 0 0-1 1v1H4.5a1 1 0 1 0 0 2H5v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7h.5a1 1 0 1 0 0-2H16V4a1 1 0 0 0-1-1H9zm.5 2h5v1H9.5V5zM7 7h10v12H7V7zm3 3a1 1 0 0 1 1 1v5a1 1 0 1 1-2 0v-5a1 1 0 0 1 1-1zm4 0a1 1 0 0 1 1 1v5a1 1 0 1 1-2 0v-5a1 1 0 0 1 1-1z'
+    )
+    svg.appendChild(path)
+    return svg
+  }
+
   function pinBadge() {
     var badge = document.createElement('span')
     badge.className = 'fy-conv-pin-badge'
@@ -131,7 +162,6 @@
 
     var btn = row.__fyPinBtn
     if (btn) {
-      btn.textContent = pinned ? 'Unpin' : 'Pin'
       btn.setAttribute('aria-label', pinned ? 'Unpin conversation' : 'Pin conversation')
       btn.setAttribute('aria-pressed', pinned ? 'true' : 'false')
       btn.setAttribute('title', pinned ? 'Unpin conversation' : 'Pin conversation')
@@ -293,13 +323,13 @@
     pinBtn.className = 'fy-conv-action fy-conv-pin'
     pinBtn.setAttribute('aria-label', 'Pin conversation')
     pinBtn.setAttribute('aria-pressed', 'false')
-    pinBtn.textContent = 'Pin'
+    pinBtn.appendChild(makePinSvg())
 
     var delBtn = document.createElement('button')
     delBtn.type = 'button'
     delBtn.className = 'fy-conv-action fy-conv-del'
     delBtn.setAttribute('aria-label', 'Delete conversation')
-    delBtn.textContent = 'Delete'
+    delBtn.appendChild(makeTrashSvg())
 
     actions.appendChild(pinBtn)
     actions.appendChild(delBtn)
