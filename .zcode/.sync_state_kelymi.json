@@ -246,7 +246,7 @@
  "ai-girl-malaysia.com/Anime_files/visa-e1d8b03b25a5af3b8320ae609ba6331e0e1787c5d24d0bbcb9bfb8e88d5cdd42.svg": "f16d83c2d7e86df96fa867cee0fc924cc8865b6f",
  "ai-girl-malaysia.com/Anime_files/x-710fb250b6a281a788a8826269ec81a35f9a3873b084add3e0198ef826c1cb35.svg": "41c04ade483215920b7853037b6b739ffc1d8894",
  "ai-girl-malaysia.com/Anime_files/yaoi-sign-d0b0267ebf71ef7771361a55fba52517c463f3d1dd89709cd8eaa3ca589c3fd0.svg": "aac30d9c65e076651b00d8e1ce087c8dc1403de9",
- "ai-girl-malaysia.com/Chat.html": "e563c49e3ed9f549120d949cba49e1288e43b1da",
+ "ai-girl-malaysia.com/Chat.html": "c0eb123f86317612dc3cf64cc44c6c451b90046b",
  "ai-girl-malaysia.com/Chat_files/13087650-3b82b112-f1ef-47cc-8255-c9fb9c477156": "67b30a9eada61466b3abb75c0989938f1b60c42b",
  "ai-girl-malaysia.com/Chat_files/1331886174129149": "f49b6bedd48b4173eae56e0d5e27d08353af5819",
  "ai-girl-malaysia.com/Chat_files/22-66958370-1c70-4dbc-8ef8-6f60a17094ef": "657b6cc6fe13d0b4d9e2b3ea2c2354668a0ce162",
@@ -4296,7 +4296,7 @@
  "php/app/api/controller/Index.php": "427d9b22cdd8f42efd0ba52e05056fa37d8ec067",
  "php/app/api/controller/Install.php": "b6022e01d14d48e00fe7d32d67f86e8eb244c06e",
  "php/app/api/controller/Invite.php": "6fcf23a6472dd816e1d1a92d60f34845bdf9768f",
- "php/app/api/controller/Live.php": "cf764843d1a56401a43d8b5252bd870ccc2db6fd",
+ "php/app/api/controller/Live.php": "89162b5d0efcb83983493d77c3d78ec823e20aa6",
  "php/app/api/controller/LivePortrait.php": "f6c83b3b633da0b69581930b800cc9a6b35e1796",
  "php/app/api/controller/LiveUser.php": "288a2da285854f008372e47893d13f1b40e4c656",
  "php/app/api/controller/LoginGateway.php": "ce0745c52779798b7099256c67f023945b716910",
@@ -4621,7 +4621,7 @@
  "php/public/static/images/captcha/image/8.jpg": "e10cf28115e47d1f5413e76efeccc39cd655b6cc",
  "php/public/static/images/local-module-logo.png": "99cd9fa0355fb36dcdce1b49240f40a3a7263bc1",
  "php/public/static/js/qrcode-generator.js": "76889b589ec831dd9b791601f6592793356ce9cd",
- "php/route/live.php": "bd49830a35714e67de88c5a9c4ba4edb049c501a",
+ "php/route/live.php": "a6b2f9b0cf82af18e06e3aab34c15accf2b619a5",
  "php/sql/_cards21_insert.sql": "0da8c863486edfef67126d4281726dc4dd164b08",
  "php/sql/_cards_d11_insert.sql": "0169f6b1d8f3caef0bf17b7645388d7730ced6c1",
  "php/sql/add_4menus.sql": "2f8b9b5fe7cd75baf7eeed551001022c4dc8b8b1",
@@ -5108,5 +5108,10 @@
  "php/app/live/service/GreetingService.php": "3461c2fd72adc72e20f09efbe2b1828dc9f60846",
  "": "php/sql/upgrade_greeting.sql",
  "php/app/admin/controller/live/GreetingText.php": "d7c747bfb602b7c5bffbe28858599188c795b5d7",
- "php/app/admin/controller/live/GreetingReport.php": "bcc8dee258187e2c62c730dfca2219b53bc94c34"
+ "php/app/admin/controller/live/GreetingReport.php": "bcc8dee258187e2c62c730dfca2219b53bc94c34",
+ "ai-girl-malaysia.com/landing.html": "d6837805bfac4dced354163b3140b008bd076d91",
+ "ai-girl-malaysia.com/js/landing-cta.js": "3394d873d550fbfabcc6bc3e9b7903c6d941cdd9",
+ "ai-girl-malaysia.com/js/chat-list-actions.js": "dd9722d404e05812420b9c58dc602884ddbf4770",
+ "php/app/live/service/LandingConfigService.php": "1439a4e3846c6861145fb13fa477ab5b41ecb818",
+ "php/app/admin/controller/live/LandingSetting.php": "ca68e47dbf73da30b8b2289918a0dac92cd00a96"
 }
