@@ -205,8 +205,8 @@
               '<!-- Media (always the blurred tease) -->' +
               '<div class="absolute inset-0 rounded-2xl overflow-hidden" data-mpc-card-media="">' +
                 '<img alt="" class="' + posterClass + '"' + posterStyle + ' src="' + esc(item.poster) + '">' +
-                '<div class="absolute inset-x-0 bottom-0 h-[62%] bg-linear-to-t from-[#050608]/95 via-[#050608]/55 to-transparent pointer-events-none" data-mpc-card-bottom-veil=""></div>' +
-                '<div class="absolute inset-x-0 top-0 h-16 bg-linear-to-b from-black/55 to-transparent pointer-events-none" data-mpc-card-top-veil=""></div>' +
+                '<div class="absolute inset-x-0 bottom-0 h-[62%] pointer-events-none" style="background:linear-gradient(to top,rgba(5,6,8,.82),rgba(5,6,8,.42),transparent)" data-mpc-card-bottom-veil=""></div>' +
+                '<div class="absolute inset-x-0 top-0 h-16 pointer-events-none" style="background:linear-gradient(to bottom,rgba(0,0,0,.45),transparent)" data-mpc-card-top-veil=""></div>' +
               '</div>' +
 
               '<!-- Tap the artwork = sneak peek / 未解锁点它走解锁，已解锁点它在本站观看。绝不跳站外 -->' +
