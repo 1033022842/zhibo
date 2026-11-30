@@ -214,7 +214,7 @@ final class PromoSetting extends Backend
                     $promoDomainEsc = htmlspecialchars($promoDomain, ENT_QUOTES);
                     $copyPromoBtn = '<button type="button" class="link-copy-btn" data-link="' . $promoUrlEsc . '" title="复制 ' . $promoDomainEsc . ' 的推广链接" style="cursor:pointer" onmousedown="this.style.transform=\'translateY(1px) scale(.97)\';this.style.boxShadow=\'0 1px 3px rgba(64,158,255,.22)\';" onmouseup="this.style.transform=\'\';this.style.boxShadow=\'\';" onmouseleave="this.style.transform=\'\';this.style.boxShadow=\'\';" onclick="return onCopyPromoLink(this)">复制链接</button>';
                     // 入口下拉：落地页 + 站点内其它页面（客户要能直接复制「落地页链接」投放）
-                    $entryOpts = '<option value="' . $landingUrlEsc . '">落地页 /ai/landing.html</option>';
+                    $entryOpts = '<option value="' . $landingUrlEsc . '">落地页</option>';
                     $entrySeen = ['landing.html' => 1];
                     foreach (array_slice($this->entryPageList(), 0, 8, true) as $pageHref => $pageLabel) {
                         $pagePath = ltrim(preg_replace('#^\./#', '', (string) $pageHref), '/');
@@ -232,9 +232,9 @@ final class PromoSetting extends Backend
                         $pageUrl .= '?' . http_build_query(array_filter($qs, static function ($v) {
                             return $v !== '';
                         }));
-                        $entryOpts .= '<option value="' . htmlspecialchars($pageUrl, ENT_QUOTES) . '">页面 /ai/' . htmlspecialchars(basename($pagePath), ENT_QUOTES) . '</option>';
+                        $entryOpts .= '<option value="' . htmlspecialchars($pageUrl, ENT_QUOTES) . '">' . htmlspecialchars($this->entryPageLabel($pagePath), ENT_QUOTES) . '</option>';
                     }
-                    $copyLandingBtn = '<select class="entry-pick" title="选择要复制的入口链接" style="max-width:170px;height:28px;margin-right:4px;border:1px solid #dcdfe6;border-radius:4px;font-size:12px;vertical-align:middle">' . $entryOpts . '</select>'
+                    $copyLandingBtn = '<select class="entry-pick" title="选择要复制的入口链接">' . $entryOpts . '</select>'
                         . '<button type="button" class="link-copy-btn" style="cursor:pointer" onclick="return onCopyEntryPick(this)">复制入口</button>';
                     $copyPromoHint = '<span class="op-hint">默认域名：' . $promoDomainEsc . '</span>';
                     $copyableTotal++;
@@ -253,12 +253,14 @@ final class PromoSetting extends Backend
                 . '<td>' . $testV . '</td>'
                 . '<td>' . $statusHtml . '</td>'
                 . '<td class="td-ops">'
+                    . '<div class="op-row">'
                     . '<a href="' . $this->buildIndexUrl(['tab' => 'config', 'id' => $id]) . '">编辑</a>'
                     . '<a href="javascript:void(0)" onclick="testPx(' . $id . ')">测试</a>'
                     . '<a href="/admin/live.PromoSetting/pxToggle?id=' . $id . $this->buildActionQuery(['tab' => 'config']) . '">' . $toggleText . '</a>'
                     . '<a href="/admin/live.PromoSetting/pxDel?id=' . $id . $this->buildActionQuery(['tab' => 'config']) . '" class="danger" onclick="return confirm(\'确认删除该渠道？\')">删除</a>'
-                    . $copyPromoBtn
-                    . $copyLandingBtn
+                    . '</div>'
+                    . '<div class="op-row">' . $copyPromoBtn . '</div>'
+                    . '<div class="op-row">' . $copyLandingBtn . '</div>'
                     . $copyPromoHint
                 . '</td>'
                 . '</tr>';
@@ -375,7 +377,11 @@ final class PromoSetting extends Backend
     .small-form textarea,.small-form input[type=text]{width:100%;padding:8px 10px;border:1px solid #dcdfe6;border-radius:4px;font-size:13px;outline:none}
     .small-form textarea{min-height:96px;resize:vertical}
     .tip{margin-top:6px;font-size:12px;color:#909399;line-height:1.7}
-    .td-ops{white-space:nowrap}
+    .td-ops{white-space:normal;min-width:230px}
+    .td-ops .op-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+    .td-ops .op-row + .op-row{margin-top:6px}
+    .td-ops .op-row a{margin-right:0}
+    .td-ops .entry-pick{max-width:104px;height:26px;font-size:12px;border:1px solid #dcdfe6;border-radius:4px;padding:0 4px}
     .td-ops .link-copy-btn{margin-left:0}
     .op-hint{display:block;margin-top:6px;font-size:12px;color:#909399;white-space:normal}
     .link-copy-btn{height:26px;padding:0 10px;border:1px solid #b3d8ff;border-radius:4px;background:#ecf5ff;color:#409eff;font-size:12px;cursor:pointer !important;flex:0 0 auto;transition:all .18s ease;user-select:none}
@@ -995,6 +1001,21 @@ HTML;
             $out[(string) $href] = (string) $label;
         }
         return $out;
+    }
+
+    /** 下拉里的短标签：页面名去掉 .html，几个常用页给中文名 */
+    private function entryPageLabel(string $pagePath): string
+    {
+        $base  = strtolower(basename($pagePath));
+        $short = preg_replace('#\.html?$#', '', $base) ?: $base;
+        $map   = [
+            'home'            => '首页',
+            'chat'            => '聊天页',
+            'private_content' => '私密内容',
+            'shortvideo'      => '短视频',
+            'index'           => '旧版首页',
+        ];
+        return $map[$short] ?? $short;
     }
 
     /** 落地页入口：模式（landing / redirect）+ 目标页 */
