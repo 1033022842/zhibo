@@ -216,13 +216,14 @@ final class PromoSetting extends Backend
                     // 入口下拉：落地页 + 站点内其它页面（客户要能直接复制「落地页链接」投放）
                     $entryOpts = '<option value="' . $landingUrlEsc . '">落地页 /ai/landing.html</option>';
                     $entrySeen = ['landing.html' => 1];
-                    foreach (array_slice($this->entryPageList(), 0, 8) as $pageRel) {
-                        $base = strtolower(basename($pageRel));
+                    foreach (array_slice($this->entryPageList(), 0, 8, true) as $pageHref => $pageLabel) {
+                        $pagePath = ltrim(preg_replace('#^\./#', '', (string) $pageHref), '/');
+                        $base = strtolower(basename($pagePath));
                         if (isset($entrySeen[$base])) {
                             continue;
                         }
                         $entrySeen[$base] = 1;
-                        $pageUrl = 'https://' . $promoDomain . '/ai/' . ltrim(preg_replace('#^\./#', '', $pageRel), '/');
+                        $pageUrl = 'https://' . $promoDomain . '/ai/' . $pagePath;
                         $qs = [];
                         if ($pxForLink !== '') {
                             $qs['px'] = (string) $pxForLink;
@@ -231,7 +232,7 @@ final class PromoSetting extends Backend
                         $pageUrl .= '?' . http_build_query(array_filter($qs, static function ($v) {
                             return $v !== '';
                         }));
-                        $entryOpts .= '<option value="' . htmlspecialchars($pageUrl, ENT_QUOTES) . '">页面 /ai/' . htmlspecialchars(basename($pageRel), ENT_QUOTES) . '</option>';
+                        $entryOpts .= '<option value="' . htmlspecialchars($pageUrl, ENT_QUOTES) . '">页面 /ai/' . htmlspecialchars(basename($pagePath), ENT_QUOTES) . '</option>';
                     }
                     $copyLandingBtn = '<select class="entry-pick" title="选择要复制的入口链接" style="max-width:170px;height:28px;margin-right:4px;border:1px solid #dcdfe6;border-radius:4px;font-size:12px;vertical-align:middle">' . $entryOpts . '</select>'
                         . '<button type="button" class="link-copy-btn" style="cursor:pointer" onclick="return onCopyEntryPick(this)">复制入口</button>';
@@ -984,13 +985,14 @@ HTML;
     /** 可复制的入口页（站点目录里真实存在的 .html，排除 landing.html 本身） */
     private function entryPageList(): array
     {
+        // availablePages() 返回 [href => 展示名]，这里按 href 去重并保留展示名
         $out = [];
-        foreach (LandingConfigService::availablePages() as $rel) {
-            $base = strtolower(basename($rel));
+        foreach (LandingConfigService::availablePages() as $href => $label) {
+            $base = strtolower(basename((string) $href));
             if ($base === 'landing.html' || $base === 'index.html') {
                 continue;
             }
-            $out[] = $rel;
+            $out[(string) $href] = (string) $label;
         }
         return $out;
     }
