@@ -801,7 +801,32 @@ function onCopyEntryPick(btn) {
     var path   = entry.value || '/';
     if (path.charAt(0) !== '/') { path = '/' + path; }
     var url = 'https://' + domain + path;
-    copyText(url);
+    return copyWithFeedback(btn, url);
+}
+
+/** 复制并给可见反馈：优先 Clipboard API，失败退回 textarea + execCommand，再失败弹手动复制框 */
+function copyWithFeedback(btn, text) {
+    if (!text) { return false; }
+    var done = function (okFlag) {
+        if (!okFlag) { return; }
+        var old = btn.textContent;
+        btn.textContent = '已复制';
+        btn.classList.add('is-done');
+        showCopyToast('复制成功');
+        window.setTimeout(function () {
+            btn.textContent = old;
+            btn.classList.remove('is-done');
+        }, 1200);
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(function () {
+            done(true);
+        }).catch(function () {
+            done(copyText(text));
+        });
+        return false;
+    }
+    done(copyText(text));
     return false;
 }
 
@@ -829,6 +854,10 @@ function bindPromoCopyButtons() {
     var list = document.querySelectorAll('.link-copy-btn');
     for (var i = 0; i < list.length; i++) {
         list[i].onclick = function () {
+            // 渠道行的「复制链接」没有 data-link，走入口下拉的逻辑；老的独立按钮才带 data-link
+            if (!this.getAttribute('data-link')) {
+                return onCopyEntryPick(this);
+            }
             return onCopyPromoLink(this);
         };
     }
