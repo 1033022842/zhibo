@@ -13,12 +13,13 @@ declare(strict_types=1);
 namespace app\admin\controller\live;
 
 use app\common\controller\Backend;
+use app\live\service\LandingConfigService;
 use app\live\service\PromoService;
 use think\facade\Db;
 
 final class PromoSetting extends Backend
 {
-    protected array $noNeedLogin = ['index', 'evSave', 'domainSave', 'inviteSave', 'pxSave', 'pxToggle', 'pxDel', 'preview', 'pxTest'];
+    protected array $noNeedLogin = ['index', 'evSave', 'domainSave', 'inviteSave', 'pxSave', 'pxToggle', 'pxDel', 'preview', 'pxTest', 'saveEntry'];
 
     protected array $middleware = [
         \app\admin\middleware\FloatAuth::class,
@@ -32,12 +33,13 @@ final class PromoSetting extends Backend
         // 渠道配置列表按新增倒序：最新建的渠道排最前
         usort($pixels, static fn(array $a, array $b): int => (int) $b['id'] <=> (int) $a['id']);
         $tab     = (string) $this->request->param('tab', 'config');
-        $tab     = in_array($tab, ['stats', 'config'], true) ? $tab : 'config';
+        $tab     = in_array($tab, ['stats', 'config', 'entry'], true) ? $tab : 'config';
         $editId  = (int) $this->request->param('id', 0);
         $showNew = (string) $this->request->param('show', '') === 'new';
 
         $key           = (string) $this->request->param('_key', '');
         $hiddenKey     = $key !== '' ? '<input type="hidden" name="_key" value="' . htmlspecialchars($key, ENT_QUOTES) . '">' : '';
+        $keyQuery      = $key !== '' ? '?_key=' . urlencode($key) : '';
         $currentTabInp = '<input type="hidden" name="tab" value="config">';
         $siteName      = htmlspecialchars((string) get_sys_config('site_name'), ENT_QUOTES);
         $siteName      = $siteName !== '' ? $siteName : '默认站点';
@@ -186,6 +188,7 @@ final class PromoSetting extends Backend
             $statusHtml = $status === 1 ? '<span class="flag flag-on">启用</span>' : '<span class="flag flag-off">停用</span>';
             $toggleText = $status === 1 ? '停用' : '启用';
             $copyPromoBtn  = '';
+            $copyLandingBtn = '';
             $copyPromoHint = '';
             if ($status === 1) {
                 foreach ($this->resolvePromoDomains((string) ($row['domains'] ?? ''), $domains) as $promoDomain) {
@@ -199,8 +202,16 @@ final class PromoSetting extends Backend
                         in_array($platform, ['general', 'other'], true) ? '' : $platform
                     );
                     $promoUrlEsc = htmlspecialchars($promoUrl, ENT_QUOTES);
+                    $landingUrl = $this->buildPromoLink(
+                        $promoDomain,
+                        (string) $id,
+                        in_array($platform, ['general', 'other'], true) ? '' : $platform,
+                        'landing'
+                    );
+                    $landingUrlEsc = htmlspecialchars($landingUrl, ENT_QUOTES);
                     $promoDomainEsc = htmlspecialchars($promoDomain, ENT_QUOTES);
                     $copyPromoBtn = '<button type="button" class="link-copy-btn" data-link="' . $promoUrlEsc . '" title="复制 ' . $promoDomainEsc . ' 的推广链接" style="cursor:pointer" onmousedown="this.style.transform=\'translateY(1px) scale(.97)\';this.style.boxShadow=\'0 1px 3px rgba(64,158,255,.22)\';" onmouseup="this.style.transform=\'\';this.style.boxShadow=\'\';" onmouseleave="this.style.transform=\'\';this.style.boxShadow=\'\';" onclick="return onCopyPromoLink(this)">复制链接</button>';
+                    $copyLandingBtn = '<button type="button" class="link-copy-btn" data-link="' . $landingUrlEsc . '" title="复制 ' . $promoDomainEsc . ' 的落地页推广链接" style="cursor:pointer" onmousedown="this.style.transform=\'translateY(1px) scale(.97)\';this.style.boxShadow=\'0 1px 3px rgba(64,158,255,.22)\';" onmouseup="this.style.transform=\'\';this.style.boxShadow=\'\';" onmouseleave="this.style.transform=\'\';this.style.boxShadow=\'\';" onclick="return onCopyPromoLink(this)">复制落地页</button>';
                     $copyPromoHint = '<span class="op-hint">默认域名：' . $promoDomainEsc . '</span>';
                     $copyableTotal++;
                     break;
@@ -223,6 +234,7 @@ final class PromoSetting extends Backend
                     . '<a href="/admin/live.PromoSetting/pxToggle?id=' . $id . $this->buildActionQuery(['tab' => 'config']) . '">' . $toggleText . '</a>'
                     . '<a href="/admin/live.PromoSetting/pxDel?id=' . $id . $this->buildActionQuery(['tab' => 'config']) . '" class="danger" onclick="return confirm(\'确认删除该渠道？\')">删除</a>'
                     . $copyPromoBtn
+                    . $copyLandingBtn
                     . $copyPromoHint
                 . '</td>'
                 . '</tr>';
@@ -231,15 +243,44 @@ final class PromoSetting extends Backend
             $pixelRows = '<tr><td colspan="10" class="empty">还没有渠道配置，点右上角「新增」先添加一条</td></tr>';
         }
 
+        // ---------- 落地页入口（landing.html 的模式 / 目标页） ----------
+        $landingCfg     = LandingConfigService::read();
+        $entryMode      = $landingCfg['mode'];
+        $entryTarget    = (string) $landingCfg['target'];
+        $entryHasLanding = LandingConfigService::landingExists();
+        $entryPageOptions = '';
+        $entryTargetKnown = false;
+        foreach (LandingConfigService::availablePages() as $href => $label) {
+            $isSel = $href === $entryTarget ? ' selected' : '';
+            if ($isSel !== '') {
+                $entryTargetKnown = true;
+            }
+            $entryPageOptions .= '<option value="' . htmlspecialchars((string) $href, ENT_QUOTES) . '"' . $isSel . '>'
+                . htmlspecialchars((string) $label, ENT_QUOTES) . '</option>';
+        }
+        if (!$entryTargetKnown) {
+            // 站点目录里找不到（或已改名）也把当前值展示出来，避免下拉框静默跳到第一项
+            $entryPageOptions .= '<option value="' . htmlspecialchars($entryTarget, ENT_QUOTES) . '" selected>'
+                . htmlspecialchars($entryTarget, ENT_QUOTES) . '（当前值）</option>';
+        }
+        $entryModeLandingChk  = $entryMode === LandingConfigService::MODE_REDIRECT ? '' : ' checked';
+        $entryModeRedirectChk = $entryMode === LandingConfigService::MODE_REDIRECT ? ' checked' : '';
+        $entryLandingFlag     = $entryHasLanding
+            ? '<span class="flag" style="background:#f0f9eb;color:#67c23a">已检测到 landing.html</span>'
+            : '<span class="flag" style="background:#fdf6ec;color:#e6a23c">站点里没有 landing.html，这里的设置不会生效</span>';
+
         $statsTabClass  = $tab === 'stats' ? 'tab-item is-active' : 'tab-item';
         $configTabClass = $tab === 'config' ? 'tab-item is-active' : 'tab-item';
         $statsTabUrl    = $this->buildIndexUrl(['tab' => 'stats']);
         $configTabUrl   = $this->buildIndexUrl(['tab' => 'config']);
+        $entryTabClass  = $tab === 'entry' ? 'tab-item is-active' : 'tab-item';
+        $entryTabUrl    = $this->buildIndexUrl(['tab' => 'entry']);
         $newUrl         = $this->buildIndexUrl(['tab' => 'config', 'show' => 'new']);
         $closeUrl       = $this->buildIndexUrl(['tab' => 'config']);
         $closeUrlJs     = json_encode($closeUrl, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $statsPanelStyle  = $tab === 'stats' ? '' : ' style="display:none"';
         $configPanelStyle = $tab === 'config' ? '' : ' style="display:none"';
+        $entryPanelStyle  = $tab === 'entry' ? '' : ' style="display:none"';
         $dialogClass      = $showForm ? 'dialog-mask is-open' : 'dialog-mask';
 
         echo <<<HTML
@@ -380,6 +421,7 @@ final class PromoSetting extends Backend
         <div class="tabs">
             <a class="{$statsTabClass}" href="{$statsTabUrl}">渠道统计</a>
             <a class="{$configTabClass}" href="{$configTabUrl}">渠道配置</a>
+            <a class="{$entryTabClass}" href="{$entryTabUrl}">落地页入口</a>
         </div>
 
         <div class="panel-body">
@@ -500,6 +542,41 @@ final class PromoSetting extends Backend
                             <div style="margin-top:12px"><button class="btn btn-primary" type="submit">保存返佣比例</button></div>
                         </form>
                     </div>
+                </div>
+            </div>
+
+            <div{$entryPanelStyle}>
+                <div class="sub-actions">
+                    <div>
+                        <div class="sub-title">落地页入口</div>
+                        <div class="sub-tip">落在 /landing.html 的访问者会按这里选择的模式与目标页跳转或改写 CTA。</div>
+                    </div>
+                    <div>{$entryLandingFlag}</div>
+                </div>
+
+                <div class="card-box" style="max-width:760px">
+                    <h3>入口模式与目标页</h3>
+                    <form class="small-form" method="post" action="/admin/live.PromoSetting/saveEntry{$keyQuery}">
+                        {$hiddenKey}
+                        <input type="hidden" name="tab" value="entry">
+                        <div class="line">
+                            <label>入口模式</label>
+                            <div class="radio-row">
+                                <label class="radio-item"><input type="radio" name="mode" value="landing"{$entryModeLandingChk}> 正常展示落地页（只改 CTA 指向）</label>
+                                <label class="radio-item"><input type="radio" name="mode" value="redirect"{$entryModeRedirectChk}> 访问即跳转到目标页</label>
+                            </div>
+                        </div>
+                        <div class="line">
+                            <label>目标页</label>
+                            <select name="target" style="width:100%;padding:8px 10px;border:1px solid #dcdfe6;border-radius:4px;font-size:13px;outline:none">{$entryPageOptions}</select>
+                        </div>
+                        <div class="line">
+                            <label>自定义目标页（可选，填了优先用这里）</label>
+                            <input type="text" name="target_custom" value="" placeholder="自定义，如 https://example.com/x">
+                        </div>
+                        <div class="tip">选「正常展示落地页」时只把 landing.html 里的 CTA 指到目标页；选「访问即跳转」时访客一进来就跳过去。</div>
+                        <div style="margin-top:12px"><button class="btn btn-primary" type="submit">保存入口设置</button></div>
+                    </form>
                 </div>
             </div>
         </div>
@@ -836,6 +913,25 @@ HTML;
         }
     }
 
+    /** 落地页入口：模式（landing / redirect）+ 目标页 */
+    public function saveEntry(): void
+    {
+        try {
+            $mode      = LandingConfigService::normalizeMode((string) $this->request->post('mode', 'landing'));
+            $custom    = trim((string) $this->request->post('target_custom', ''));
+            $rawTarget = $custom !== '' ? $custom : (string) $this->request->post('target', LandingConfigService::DEFAULT_TARGET);
+            [$target, $reason] = LandingConfigService::normalizeTarget($rawTarget);
+            if ($target === '') {
+                $this->renderToast(false, $reason !== '' ? $reason : '目标地址不合法', $this->buildIndexUrl(['tab' => 'entry']));
+                return;
+            }
+            LandingConfigService::write($mode, $target);
+            $this->renderToast(true, '落地页入口已保存', $this->buildIndexUrl(['tab' => 'entry']), 1200);
+        } catch (\Throwable $e) {
+            $this->renderToast(false, $e->getMessage(), $this->buildIndexUrl(['tab' => 'entry']));
+        }
+    }
+
     /** 新增 / 编辑像素 */
     public function pxSave(): void
     {
@@ -1008,7 +1104,7 @@ HTML;
         return array_values(array_filter(array_map('trim', $siteDomains)));
     }
 
-    private function buildPromoLink(string $domain, string $px, string $channel): string
+    private function buildPromoLink(string $domain, string $px, string $channel, string $entry = 'home'): string
     {
         $qs = [];
         if ($px !== '') {
@@ -1017,7 +1113,11 @@ HTML;
         if ($channel !== '') {
             $qs['ch'] = $channel;
         }
-        return 'https://' . $domain . '/' . ($qs !== [] ? '?' . http_build_query($qs) : '');
+        $path = $entry === 'landing' ? '/landing.html' : '';
+        if ($path === '') {
+            return 'https://' . $domain . '/' . ($qs !== [] ? '?' . http_build_query($qs) : '');
+        }
+        return 'https://' . $domain . $path . ($qs !== [] ? '?' . http_build_query($qs) : '');
     }
 
     private function buildIndexUrl(array $params = []): string
@@ -1056,7 +1156,7 @@ HTML;
     private function backToIndex(string $msg): void
     {
         $tab = (string) $this->request->param('tab', 'config');
-        $tab = in_array($tab, ['stats', 'config'], true) ? $tab : 'config';
+        $tab = in_array($tab, ['stats', 'config', 'entry'], true) ? $tab : 'config';
         $this->renderToast(true, $msg, $this->buildIndexUrl(['tab' => $tab]), 1200);
     }
 

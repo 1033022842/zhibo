@@ -51,7 +51,7 @@ final class PromoLink extends Backend
 
         // ---------- 编辑中的链接 ----------
         $editId = (int) $this->request->param('id', 0);
-        $edit   = ['id' => 0, 'name' => '', 'domain' => '', 'pixel_id' => 0, 'channel' => '', 'remark' => '', 'sort' => 0, 'status' => 1, 'agent_id' => 0];
+        $edit   = ['id' => 0, 'name' => '', 'domain' => '', 'pixel_id' => 0, 'channel' => '', 'remark' => '', 'sort' => 0, 'status' => 1, 'agent_id' => 0, 'entry' => 'home', 'entry_path' => ''];
         if ($editId > 0) {
             $row = $db->table('lp_promo_link')->where('id', $editId)->find();
             if ($row) {
@@ -117,7 +117,13 @@ final class PromoLink extends Backend
             $sumReg += $reg;
             $sumPay += (float) $pay['amt'];
 
-            $url    = $domain !== '' ? $this->buildLink($domain, $lid, $px) : '';
+            $url    = $domain !== '' ? $this->buildLink(
+                $domain,
+                $lid,
+                $px,
+                (string) ($l['entry'] ?? 'home'),
+                (string) ($l['entry_path'] ?? '')
+            ) : '';
             $urlEsc = htmlspecialchars($url, ENT_QUOTES);
             $linkCell = $url === ''
                 ? '<span class="muted">未设置域名</span>'
@@ -131,6 +137,18 @@ final class PromoLink extends Backend
                 : '<span class="muted">平台</span>';
             $domainEsc = $domain !== '' ? htmlspecialchars($domain, ENT_QUOTES) : '<span class="muted">—</span>';
             $chEsc     = $ch !== '' ? htmlspecialchars($ch, ENT_QUOTES) : '<span class="muted">—</span>';
+            $entryVal  = (string) ($l['entry'] ?? 'home');
+            if (!in_array($entryVal, ['home', 'landing', 'custom'], true)) {
+                $entryVal = 'home';
+            }
+            $entryPathEsc = htmlspecialchars((string) ($l['entry_path'] ?? ''), ENT_QUOTES);
+            if ($entryVal === 'landing') {
+                $entryCell = '落地页';
+            } elseif ($entryVal === 'custom') {
+                $entryCell = '自定义 ' . ($entryPathEsc !== '' ? '<code>' . $entryPathEsc . '</code>' : '<span class="muted">（未填）</span>');
+            } else {
+                $entryCell = '首页';
+            }
             $pxEsc     = isset($pixelLabel[$px]) ? htmlspecialchars($pixelLabel[$px], ENT_QUOTES) : '<span class="muted">不绑定</span>';
             $remarkEsc = $remark !== '' ? htmlspecialchars($remark, ENT_QUOTES) : '';
             $statusHtml = $status === 1 ? '<span class="chip on">启用</span>' : '<span class="chip off">停用</span>';
@@ -144,6 +162,7 @@ final class PromoLink extends Backend
                 . '<td>' . $domainEsc . '</td>'
                 . '<td>' . $pxEsc . '</td>'
                 . '<td>' . $chEsc . '</td>'
+                . '<td>' . $entryCell . '</td>'
                 . '<td class="num">' . $reg . '</td>'
                 . '<td class="num">' . (int) $pay['b'] . ' / ' . number_format((float) $pay['amt'], 2) . '</td>'
                 . '<td class="num">' . (int) $sub['b'] . ' / ' . number_format((float) $sub['amt'], 2) . '</td>'
@@ -156,7 +175,7 @@ final class PromoLink extends Backend
                 . '</tr>';
         }
         if ($rows === '') {
-            $rows = '<tr><td colspan="12" class="empty">还没有推广链接，先在下面「新建推广链接」加一条</td></tr>';
+            $rows = '<tr><td colspan="13" class="empty">还没有推广链接，先在下面「新建推广链接」加一条</td></tr>';
         }
 
         // ---------- 表单数据 ----------
@@ -165,6 +184,11 @@ final class PromoLink extends Backend
         $eDomain   = htmlspecialchars((string) $edit['domain'], ENT_QUOTES);
         $ePixel    = (int) $edit['pixel_id'];
         $eChannel  = htmlspecialchars((string) $edit['channel'], ENT_QUOTES);
+        $eEntry     = in_array((string) ($edit['entry'] ?? 'home'), ['home', 'landing', 'custom'], true) ? (string) $edit['entry'] : 'home';
+        $eEntryPath = htmlspecialchars((string) ($edit['entry_path'] ?? ''), ENT_QUOTES);
+        $entryHomeSel    = $eEntry === 'home' ? ' selected' : '';
+        $entryLandingSel = $eEntry === 'landing' ? ' selected' : '';
+        $entryCustomSel  = $eEntry === 'custom' ? ' selected' : '';
         $eRemark   = htmlspecialchars((string) $edit['remark'], ENT_QUOTES);
         $eSort     = (int) $edit['sort'];
         $eStatus   = (int) $edit['status'] === 1 ? ' checked' : '';
@@ -306,6 +330,18 @@ td.ops a.danger{color:#ff2d55}
                 <input type="text" name="channel" value="{$eChannel}" placeholder="如 fb1" maxlength="64">
             </div>
             <div class="fld">
+                <label>入口</label>
+                <select name="entry" id="plEntry">
+                    <option value="home"{$entryHomeSel}>首页 /</option>
+                    <option value="landing"{$entryLandingSel}>落地页 /landing.html</option>
+                    <option value="custom"{$entryCustomSel}>自定义站内路径</option>
+                </select>
+            </div>
+            <div class="fld" id="plEntryPathWrap">
+                <label>自定义站内路径</label>
+                <input type="text" name="entry_path" id="plEntryPath" value="{$eEntryPath}" placeholder="如 /landing2.html" maxlength="255">
+            </div>
+            <div class="fld">
                 <label>备注（可选，仅自己看）</label>
                 <input type="text" name="remark" value="{$eRemark}" placeholder="如 投美国区、素材A" maxlength="255">
             </div>
@@ -329,7 +365,7 @@ td.ops a.danger{color:#ff2d55}
         {$agentFilter}
         <table>
             <thead><tr>
-                <th>ID</th><th>链接名称</th><th>归属代理</th><th>推广链接</th><th>域名</th><th>像素</th><th>渠道</th>
+                <th>ID</th><th>链接名称</th><th>归属代理</th><th>推广链接</th><th>域名</th><th>像素</th><th>渠道</th><th>入口</th>
                 <th class="num">注册数</th><th class="num">充值人数/金额</th><th class="num">订阅人数/金额</th>
                 <th>状态</th><th>操作</th>
             </tr></thead>
@@ -369,6 +405,18 @@ td.ops a.danger{color:#ff2d55}
     });
 })();
 </script>
+<script>
+(function () {
+    var sel  = document.getElementById('plEntry');
+    var wrap = document.getElementById('plEntryPathWrap');
+    if (!sel || !wrap) return;
+    function sync() {
+        wrap.style.display = sel.value === 'custom' ? '' : 'none';
+    }
+    sel.addEventListener('change', sync);
+    sync();
+})();
+</script>
 </body>
 </html>
 HTML;
@@ -389,6 +437,18 @@ HTML;
             $remark = mb_substr(trim((string) $this->request->post('remark', '')), 0, 255);
             $sort   = (int) $this->request->post('sort', 0);
             $status = (string) $this->request->post('status', '') === '1' ? 1 : 0;
+
+            $entry = (string) $this->request->post('entry', 'home');
+            if (!in_array($entry, ['home', 'landing', 'custom'], true)) {
+                $entry = 'home';
+            }
+            // 只有自定义入口才校验路径，避免用户切回「首页」后残留的旧路径把保存挡下来
+            $entryPath = $entry === 'custom'
+                ? $this->normalizeEntryPath((string) $this->request->post('entry_path', ''))
+                : '';
+            if ($entry === 'custom' && $entryPath === '') {
+                throw new \InvalidArgumentException('选了自定义入口就必须填站内路径');
+            }
 
             if ($name === '') {
                 throw new \InvalidArgumentException('链接名称必填');
@@ -411,6 +471,7 @@ HTML;
                 'name' => $name, 'domain' => $domain, 'pixel_id' => max(0, $pixel),
                 'channel' => $ch, 'remark' => $remark, 'sort' => $sort,
                 'status' => $status, 'updated_at' => $now,
+                'entry' => $entry, 'entry_path' => $entry === 'custom' ? $entryPath : '',
             ];
             if ($agentReady) {
                 $data['agent_id'] = $agentId;
@@ -454,15 +515,68 @@ HTML;
 
     // ================= 内部 =================
 
-    /** 组装短推广链接：https://域名/?px=像素ID&l=链接ID（名称/渠道由服务端按 l 反解） */
-    private function buildLink(string $domain, int $linkId, int $pixelId): string
+    /** 组装短推广链接：https://域名[/入口路径]/?px=像素ID&l=链接ID（名称/渠道由服务端按 l 反解） */
+    private function buildLink(string $domain, int $linkId, int $pixelId, string $entry = 'home', string $entryPath = ''): string
     {
+        $path = '';
+        if ($entry === 'landing') {
+            $path = '/landing.html';
+        } elseif ($entry === 'custom') {
+            // 列表渲染时库里可能是历史脏数据，这里只做容错，不抛异常
+            try {
+                $path = $this->normalizeEntryPath($entryPath);
+            } catch (\InvalidArgumentException $e) {
+                $path = '';
+            }
+        }
+
         $qs = [];
         if ($pixelId > 0) {
             $qs['px'] = (string) $pixelId;
         }
         $qs['l'] = (string) $linkId;
-        return 'https://' . $domain . '/?' . http_build_query($qs);
+
+        if ($path === '') {
+            return 'https://' . $domain . '/?' . http_build_query($qs);
+        }
+        return 'https://' . $domain . $path . '?' . http_build_query($qs);
+    }
+
+    /**
+     * 自定义站内入口路径规范化
+     *
+     * 空串 → 返回 ''（表示不设置）；非空必须是 .html 结尾的站内路径，
+     * 合规时统一返回以 / 开头的形式（./landing2.html → /landing2.html）。
+     * 不合法抛 \InvalidArgumentException。
+     */
+    private function normalizeEntryPath(string $raw): string
+    {
+        $p = trim($raw);
+        if ($p === '') {
+            return '';
+        }
+        if (strlen($p) > 255) {
+            throw new \InvalidArgumentException('自定义路径不合法，示例：/landing2.html');
+        }
+        // 控制字符、空白、引号、尖括号、反斜杠、反引号一律不合法
+        if (preg_match('/[\x00-\x20\x7f"\'<>\\\\`]/u', $p) === 1) {
+            throw new \InvalidArgumentException('自定义路径不合法，示例：/landing2.html');
+        }
+        if (str_contains($p, '..') || str_contains($p, '//') || str_contains($p, '?') || str_contains($p, '#')) {
+            throw new \InvalidArgumentException('自定义路径不合法，示例：/landing2.html');
+        }
+        if (str_starts_with($p, './')) {
+            $p = '/' . substr($p, 2);
+        } elseif (!str_starts_with($p, '/')) {
+            throw new \InvalidArgumentException('自定义路径不合法，示例：/landing2.html');
+        }
+        if ($p === '/' || preg_match('/\.html$/i', $p) !== 1) {
+            throw new \InvalidArgumentException('自定义路径不合法，示例：/landing2.html');
+        }
+        if (strlen($p) > 255) {
+            throw new \InvalidArgumentException('自定义路径不合法，示例：/landing2.html');
+        }
+        return $p;
     }
 
     /** 保留当前 _key，便于首次访问的飘页鉴权不断 */
