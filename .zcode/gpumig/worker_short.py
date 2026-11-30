@@ -218,7 +218,7 @@ def _apply_sampling(wf, preset, unet_node):
     return sampler, scheduler, steps
 
 
-def build_workflow(preset, img_name):
+def build_workflow(preset, img_name, male_name=None):
     """按 preset 拼工作流：精确 prompt + 动态 LoRA 链 + 指定时长 + 采样参数。"""
     kind = preset.get("kind") or "video"
     is_image = kind == "image"
@@ -307,6 +307,19 @@ def build_workflow(preset, img_name):
             cond["first_frame"] = ["205", 2]
             if (task_type or "") == "Hybrid":
                 cond["ref_images.ref_image_0"] = ["205", 2]
+        # 第二张参考图（男）：207 LoadImage → 206 PerfectVideoResolution 克隆
+        # → ref_images.ref_image_1。与 205 完全同参数，保证同一套尺寸/裁切规则。
+        if male_name and (task_type or "") in ("Ref2VA", "Hybrid"):
+            wf["207"] = {"class_type": "LoadImage",
+                         "inputs": {"image": male_name},
+                         "_meta": {"title": "LoadImage"}}
+            base = dict(wf["205"]["inputs"])
+            base["image"] = ["207", 0]
+            wf["206"] = {"class_type": wf["205"]["class_type"],
+                         "inputs": base,
+                         "_meta": dict(wf["205"].get("_meta") or {})}
+            cond["ref_images.ref_image_1"] = ["206", 2]
+            log("  双参考图：ref_image_0=%s ref_image_1=%s" % (img_name, male_name))
         wf[i2v] = {"class_type": "MiniMaxH3AudioConditioningT8", "inputs": cond}
         log("  T8 链路 task_type=%s" % (task_type or "I2VA"))
     else:
@@ -487,11 +500,11 @@ def _abs_media_url(url):
     return u
 
 
-def stage_input(task_id, image_url):
+def stage_input(task_id, image_url, suffix=""):
     """下载参考图到 ComfyUI/input，文件名带站点标签防串台。"""
     inp = COMFY_BASE / "input"
     inp.mkdir(parents=True, exist_ok=True)
-    name = "short_%s_%s.jpg" % (WORKER_TAG, task_id)
+    name = "short_%s_%s%s.jpg" % (WORKER_TAG, task_id, suffix)
     dst = inp / name
     src = _abs_media_url(image_url)
     r = requests.get(src, timeout=180, stream=True)
@@ -570,12 +583,15 @@ def process(task):
             raise RuntimeError("ComfyUI 未运行（%s 无响应）" % COMFY)
 
         img_name = stage_input(tid, task["image_url"])
+        male_name = None
+        if task.get("male_url"):
+            male_name = stage_input(tid, task["male_url"], suffix="_m")
         api("/progress", "post", timeout=30, retries=2,
             data={"task_id": tid, "percent": 35, "message": "generating"})
         hb = threading.Thread(target=heartbeat_loop, args=(tid, stop_ev), daemon=True)
         hb.start()
 
-        wf, save_id = build_workflow(preset, img_name)
+        wf, save_id = build_workflow(preset, img_name, male_name)
         pid = comfy("/prompt", {"prompt": wf, "client_id": "ai_short_" + WORKER_TAG})["prompt_id"]
         log("[task %d] 已提交 ComfyUI: %s" % (tid, pid))
         entry = wait_prompt(pid)

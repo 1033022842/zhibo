@@ -181,7 +181,9 @@
         // 预设元信息（含卡片价）与画廊数据并行拉取，等两边都到齐再渲染：
         // 价签来自 /presets，先渲染后到会导致卡片上缺价、且不会自动补。
         var presets = loadPresets()
-        fetch(GS_BASE + 'clips.json', { cache: 'no-store' })
+        // 素材版本：Bunny 边缘缓存 7 天，clips.json 与素材名都带这个版本串才拿到新文件
+        var ASSET_VER = '20261123'
+        fetch(GS_BASE + 'clips.json?v=' + ASSET_VER, { cache: 'no-store' })
             .then(function (r) { return r.json() })
             .then(function (d) {
                 var list = (d && Array.isArray(d.clips)) ? d.clips : []
@@ -485,11 +487,20 @@
             ? '<div class="gs-card__tags"><span class="gs-card__tag">' + esc(tags[0]) + '</span></div>'
             : ''
 
-        // 左上角人设缩略图：同一条提示词有很多人设版本，靠它区分
+        // 左上角人设缩略图：同一条提示词有很多人设版本，靠它区分。
+        // 双参考图卡片（Ref2VA）再叠一张男主参考图 —— 用户下单前就知道要传两张。
         var mark = ''
-        if (c.persona) {
-            mark = '<div class="gs-card__creator"><span class="gs-card__mark" ' +
-                'style="background-image:url(&quot;' + esc(GS_BASE + c.persona) + '&quot;)"></span></div>'
+        if (c.persona || c.male) {
+            mark = '<div class="gs-card__creator' + (c.male ? ' gs-card__creator--pair' : '') + '">'
+            if (c.persona) {
+                mark += '<span class="gs-card__mark" ' +
+                    'style="background-image:url(&quot;' + esc(GS_BASE + c.persona) + '&quot;)"></span>'
+            }
+            if (c.male) {
+                mark += '<span class="gs-card__mark gs-card__mark--male" ' +
+                    'style="background-image:url(&quot;' + esc(GS_BASE + c.male) + '&quot;)"></span>'
+            }
+            mark += '</div>'
         }
 
         // 首屏只加载封面；视频挂在 data-src，进入视口才下载
@@ -580,6 +591,7 @@
 
     var gen = {
         file: null,
+        file2: null,              // 第二张参考图（男），Ref2VA 卡片需要
         preset: null,             // { code, title, kind, duration_sec, category }
         duration: 0,              // 用户选的时长；0 = 用预设默认
         remain: null,             // null = 未知（提交后才拿到）
@@ -685,10 +697,13 @@
         if (!p) { box.innerHTML = ''; return }
         // 时长不再让用户选：所有卡片固定用预设时长（10s），
         // 这里改成上传指引，说明什么样的图能出好结果。
+        // 双参考图卡片（Ref2VA）要两张：她 + 他，缺一张不给生成。
+        var two = !!(gen.current && gen.current.male)
         box.innerHTML = '<div class="gs-gen__tips">' +
             '<span class="gs-gen__tips-hd">Generate Tips</span>' +
             'Please upload a clear, original waist-up photo of one person facing the camera, ' +
             'with the full face visible.<br>' +
+            (two ? 'Upload her picture <b>and</b> his picture — both are used as references.<br>' : '') +
             'Please keep the image clean: no face coverings, other people, body parts.' +
             '</div>'
     }
@@ -706,10 +721,14 @@
             if (c0) c0.style.display = 'none'
             return
         }
-        var ready = !!gen.file && !gen.submitting
+        var needTwo = !!(gen.current && gen.current.male)
+        var ready = !!gen.file && (!needTwo || !!gen.file2) && !gen.submitting
         btn.disabled = !ready
-        btn.classList.toggle('is-locked', !gen.file)
-        if (!gen.submitting) txt.textContent = gen.file ? 'Generate' : 'Upload image first'
+        btn.classList.toggle('is-locked', !ready)
+        if (!gen.submitting) {
+            txt.textContent = !gen.file ? 'Upload her picture'
+                : (needTwo && !gen.file2 ? 'Upload his picture' : 'Generate')
+        }
     }
 
     /* 弹窗内的卡片单价显示
@@ -832,6 +851,12 @@
         return (c && (c.poster || c.image)) || ''
     }
 
+    /** 男主参考图大图：male_3.webp -> prev_male_3.webp */
+    function malePreviewOf(c) {
+        if (c && c.male) return 'prev_' + c.male
+        return ''
+    }
+
     function openCardModal(key) {
         // key 是 slug（每条样片唯一）。同一张卡片有十几条样片，它们的 id 相同，
         // 早期版本按 id 查找会永远命中第一条，导致点 #2 / #3 播的都是 #1。
@@ -881,8 +906,42 @@
         }
         pre.onerror = function () { pv.style.opacity = '1' }
         pre.src = want
-        $('gsGenUploadText').textContent = 'upload image'
+
+        // 右格：男主参考图（双参考图卡片）。没有 male 字段的老卡片就藏掉这一格。
+        var pv2 = $('gsGenPreview2')
+        var slot2 = $('gsSlotHim')
+        var slot1 = $('gsSlotHer')
+        if (pv2) pv2.removeAttribute('src')
+        var want2 = c && c.male ? GS_BASE + malePreviewOf(c) : ''
+        if (slot2) slot2.style.display = want2 ? '' : 'none'
+        if (slot1) slot1.style.display = ''
+        // 单双人切换：单人一格铺满，双人两格 3:4 并排（手机端由 CSS 改成上下两段）
+        var pairEl = document.querySelector('#gsGenInput .gs-pair')
+        var frameEl = $('gsGenInput')
+        var stageEl = document.querySelector('.gs-gen__stage')
+        if (pairEl) pairEl.classList.toggle('is-single', !want2)
+        if (frameEl) frameEl.classList.toggle('is-dual', !!want2)
+        if (stageEl) stageEl.classList.toggle('is-dual', !!want2)
+        if (pv2) {
+            pv2.style.display = want2 ? 'block' : 'none'
+            pv2.style.opacity = '0'
+            if (want2) {
+                var pre2 = new Image()
+                pre2.onload = function () {
+                    if (!gen.current || String(gen.current.slug || gen.current.id) !== String(c.slug || c.id)) return
+                    pv2.src = want2
+                    pv2.style.opacity = '1'
+                }
+                pre2.onerror = function () { pv2.style.opacity = '1' }
+                pre2.src = want2
+            }
+        }
+        $('gsGenUploadText').textContent = 'upload'
         $('gsGenFile').value = ''
+        if ($('gsGenUpload2Text')) $('gsGenUpload2Text').textContent = 'upload'
+        if ($('gsGenFile2')) $('gsGenFile2').value = ''
+        if ($('gsSlotHim')) $('gsSlotHim').classList.add('is-missing')
+        gen.file2 = null
 
         showReference()
         $('gsGenNote').style.display = 'none'
@@ -919,7 +978,23 @@
         img.src = URL.createObjectURL(f)
         img.style.display = 'block'
         img.style.opacity = '1'
-        $('gsGenUploadText').textContent = 'change image'
+        $('gsGenUploadText').textContent = 'change'
+        if ($('gsSlotHer')) $('gsSlotHer').classList.remove('is-missing')
+        syncSubmitState()
+    }
+
+    /** 第二张参考图（男）：与 pickFile 同一套校验，只写到 file2 */
+    function pickFile2(f) {
+        if (!f) return
+        if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { toast('JPG / PNG / WebP only'); return }
+        if (f.size > 10 * 1024 * 1024) { toast('Image must be under 10MB'); return }
+        gen.file2 = f
+        var img = $('gsGenPreview2')
+        img.src = URL.createObjectURL(f)
+        img.style.display = 'block'
+        img.style.opacity = '1'
+        if ($('gsGenUpload2Text')) $('gsGenUpload2Text').textContent = 'change'
+        if ($('gsSlotHim')) $('gsSlotHim').classList.remove('is-missing')
         syncSubmitState()
     }
 
@@ -930,6 +1005,7 @@
             return
         }
         if (!gen.file) { toast('Please upload her picture first'); return }
+        if (gen.current && gen.current.male && !gen.file2) { toast('Please upload his picture too'); return }
         if (!gen.preset) return
 
         // 要扣费时，就地改成「二次确认」态：按钮文案变成
@@ -966,6 +1042,8 @@
 
         var fd = new FormData()
         fd.append('image', gen.file)
+        // 第二张参考图：后端存 content.male_url，worker 接 ref_images.ref_image_1
+        if (gen.file2) fd.append('image2', gen.file2)
         fd.append('preset_code', gen.preset.code)
         fd.append('agreed_policy', '1')
         if (gen.duration && gen.duration !== gen.preset.duration_sec) {
@@ -1115,6 +1193,12 @@
         $('gsGenFile').addEventListener('change', function () {
             if (this.files && this.files[0]) pickFile(this.files[0])
         })
+        if ($('gsGenUpload2')) {
+            $('gsGenUpload2').addEventListener('click', function () { $('gsGenFile2').click() })
+            $('gsGenFile2').addEventListener('change', function () {
+                if (this.files && this.files[0]) pickFile2(this.files[0])
+            })
+        }
         $('gsGenSubmit').addEventListener('click', submitGen)
         $('gsGenInfo').addEventListener('click', showQuotaInfo)
         // 弹窗里的爱心 = 收藏当前卡片，与网格卡片上的爱心同一份状态
