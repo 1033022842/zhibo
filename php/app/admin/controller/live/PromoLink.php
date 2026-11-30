@@ -333,13 +333,13 @@ td.ops a.danger{color:#ff2d55}
                 <label>入口</label>
                 <select name="entry" id="plEntry">
                     <option value="home"{$entryHomeSel}>首页 /</option>
-                    <option value="landing"{$entryLandingSel}>落地页 /landing.html</option>
+                    <option value="landing"{$entryLandingSel}>落地页 /ai/landing.html</option>
                     <option value="custom"{$entryCustomSel}>自定义站内路径</option>
                 </select>
             </div>
             <div class="fld" id="plEntryPathWrap">
                 <label>自定义站内路径</label>
-                <input type="text" name="entry_path" id="plEntryPath" value="{$eEntryPath}" placeholder="如 /landing2.html" maxlength="255">
+                <input type="text" name="entry_path" id="plEntryPath" value="{$eEntryPath}" placeholder="如 /ai/landing2.html" maxlength="255">
             </div>
             <div class="fld">
                 <label>备注（可选，仅自己看）</label>
@@ -520,7 +520,8 @@ HTML;
     {
         $path = '';
         if ($entry === 'landing') {
-            $path = '/landing.html';
+            // /ai/ 才是站点目录，根目录 /landing.html 只是 CDN 缓存残留
+            $path = '/ai/landing.html';
         } elseif ($entry === 'custom') {
             // 列表渲染时库里可能是历史脏数据，这里只做容错，不抛异常
             try {
@@ -556,25 +557,25 @@ HTML;
             return '';
         }
         if (strlen($p) > 255) {
-            throw new \InvalidArgumentException('自定义路径不合法，示例：/landing2.html');
+            throw new \InvalidArgumentException('自定义路径不合法，示例：/ai/landing2.html');
         }
         // 控制字符、空白、引号、尖括号、反斜杠、反引号一律不合法
         if (preg_match('/[\x00-\x20\x7f"\'<>\\\\`]/u', $p) === 1) {
-            throw new \InvalidArgumentException('自定义路径不合法，示例：/landing2.html');
+            throw new \InvalidArgumentException('自定义路径不合法，示例：/ai/landing2.html');
         }
         if (str_contains($p, '..') || str_contains($p, '//') || str_contains($p, '?') || str_contains($p, '#')) {
-            throw new \InvalidArgumentException('自定义路径不合法，示例：/landing2.html');
+            throw new \InvalidArgumentException('自定义路径不合法，示例：/ai/landing2.html');
         }
         if (str_starts_with($p, './')) {
             $p = '/' . substr($p, 2);
         } elseif (!str_starts_with($p, '/')) {
-            throw new \InvalidArgumentException('自定义路径不合法，示例：/landing2.html');
+            throw new \InvalidArgumentException('自定义路径不合法，示例：/ai/landing2.html');
         }
         if ($p === '/' || preg_match('/\.html$/i', $p) !== 1) {
-            throw new \InvalidArgumentException('自定义路径不合法，示例：/landing2.html');
+            throw new \InvalidArgumentException('自定义路径不合法，示例：/ai/landing2.html');
         }
         if (strlen($p) > 255) {
-            throw new \InvalidArgumentException('自定义路径不合法，示例：/landing2.html');
+            throw new \InvalidArgumentException('自定义路径不合法，示例：/ai/landing2.html');
         }
         return $p;
     }

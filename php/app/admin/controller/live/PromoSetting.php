@@ -1126,7 +1126,8 @@ HTML;
         if ($channel !== '') {
             $qs['ch'] = $channel;
         }
-        $path = $entry === 'landing' ? '/landing.html' : '';
+        // 站点页面都在 /ai/ 下：落地页真实地址是 /ai/landing.html（根目录 /landing.html 只是 CDN 缓存残留）
+        $path = $entry === 'landing' ? '/ai/landing.html' : '';
         if ($path === '') {
             return 'https://' . $domain . '/' . ($qs !== [] ? '?' . http_build_query($qs) : '');
         }
