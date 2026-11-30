@@ -193,53 +193,58 @@ final class PromoSetting extends Backend
             if ($status === 1) {
                 $pxForLink       = in_array($platform, $this->noPixelPlatforms(), true) ? '' : $platform;
                 $platformForLink = $platform;
+                // 本行可用的推广域名：显式填写 → 用它；空 = 全部站点域名（此时行内给一个域名下拉）
+                $rowDomains = [];
                 foreach ($this->resolvePromoDomains((string) ($row['domains'] ?? ''), $domains) as $promoDomain) {
-                    if (strpos($promoDomain, '*') !== false) {
-                        continue;
+                    $promoDomain = trim((string) $promoDomain);
+                    if ($promoDomain !== '' && strpos($promoDomain, '*') === false) {
+                        $rowDomains[] = $promoDomain;
                     }
-                    // 短链接只带渠道ID（+平台），不带渠道名称：注册时后台按 px 反解出渠道名称
-                    $promoUrl = $this->buildPromoLink(
-                        $promoDomain,
-                        (string) $id,
-                        in_array($platform, ['general', 'other'], true) ? '' : $platform
-                    );
-                    $promoUrlEsc = htmlspecialchars($promoUrl, ENT_QUOTES);
-                    $landingUrl = $this->buildPromoLink(
-                        $promoDomain,
-                        (string) $id,
-                        in_array($platform, ['general', 'other'], true) ? '' : $platform,
-                        'landing'
-                    );
-                    $landingUrlEsc = htmlspecialchars($landingUrl, ENT_QUOTES);
-                    $promoDomainEsc = htmlspecialchars($promoDomain, ENT_QUOTES);
-                    // 统一成一个下拉 + 一个「复制链接」：第一项是站点根（老口径），其余是各入口页
-                    $entryOpts = '<option value="' . $promoUrlEsc . '">站点根（首页）</option>'
-                        . '<option value="' . $landingUrlEsc . '">落地页</option>';
-                    // 其余入口页（站点目录里真实存在的前 8 个）
+                }
+                if ($rowDomains !== []) {
+                    $qsLink = [];
+                    if ($pxForLink !== '') {
+                        $qsLink['px'] = (string) $pxForLink;
+                    }
+                    $qsLink['ch'] = (string) $platformForLink;
+                    $qsLink = array_filter($qsLink, static function ($v) {
+                        return $v !== '';
+                    });
+                    $qsStr = $qsLink !== [] ? '?' . http_build_query($qsLink) : '';
+
+                    // 选项的 value 一律是「相对路径 + query」，域名由行内域名下拉（或 data-domain）决定
+                    $entryOpts = '<option value="/' . $qsStr . '">站点根（首页）</option>'
+                        . '<option value="/ai/landing.html' . $qsStr . '">落地页</option>';
                     $entrySeen = ['landing.html' => 1];
                     foreach (array_slice($this->entryPageList(), 0, 8, true) as $pageHref => $pageLabel) {
                         $pagePath = ltrim(preg_replace('#^\./#', '', (string) $pageHref), '/');
-                        $base = strtolower(basename($pagePath));
+                        $base     = strtolower(basename($pagePath));
                         if (isset($entrySeen[$base])) {
                             continue;
                         }
                         $entrySeen[$base] = 1;
-                        $pageUrl = 'https://' . $promoDomain . '/ai/' . $pagePath;
-                        $qs = [];
-                        if ($pxForLink !== '') {
-                            $qs['px'] = (string) $pxForLink;
-                        }
-                        $qs['ch'] = (string) $platformForLink;
-                        $pageUrl .= '?' . http_build_query(array_filter($qs, static function ($v) {
-                            return $v !== '';
-                        }));
-                        $entryOpts .= '<option value="' . htmlspecialchars($pageUrl, ENT_QUOTES) . '">' . htmlspecialchars($this->entryPageLabel($pagePath), ENT_QUOTES) . '</option>';
+                        $entryOpts .= '<option value="' . htmlspecialchars('/ai/' . $pagePath . $qsStr, ENT_QUOTES) . '">'
+                            . htmlspecialchars($this->entryPageLabel($pagePath), ENT_QUOTES) . '</option>';
                     }
-                    $copyLandingBtn = '<select class="entry-pick" title="选择要复制的链接">' . $entryOpts . '</select>'
+
+                    $defaultDomain = $rowDomains[0];
+                    $domainSel     = '';
+                    if (count($rowDomains) > 1) {
+                        $domainOpts = '';
+                        foreach ($rowDomains as $oneDomain) {
+                            $domainOpts .= '<option value="' . htmlspecialchars($oneDomain, ENT_QUOTES) . '">'
+                                . htmlspecialchars($oneDomain, ENT_QUOTES) . '</option>';
+                        }
+                        $domainSel = '<select class="domain-pick" title="选择要复制的域名">' . $domainOpts . '</select>';
+                    }
+                    $copyLandingBtn = $domainSel
+                        . '<select class="entry-pick" data-domain="' . htmlspecialchars($defaultDomain, ENT_QUOTES) . '" title="选择要复制的链接">'
+                        . $entryOpts . '</select>'
                         . '<button type="button" class="link-copy-btn" style="cursor:pointer" onclick="return onCopyEntryPick(this)">复制链接</button>';
-                    $copyPromoHint = '<span class="op-hint">默认域名：' . $promoDomainEsc . '</span>';
+                    $copyPromoHint = count($rowDomains) > 1
+                        ? '<span class="op-hint">可选 ' . count($rowDomains) . ' 个域名</span>'
+                        : '<span class="op-hint">域名：' . htmlspecialchars($defaultDomain, ENT_QUOTES) . '</span>';
                     $copyableTotal++;
-                    break;
                 }
             }
 
@@ -377,11 +382,12 @@ final class PromoSetting extends Backend
     .small-form textarea,.small-form input[type=text]{width:100%;padding:8px 10px;border:1px solid #dcdfe6;border-radius:4px;font-size:13px;outline:none}
     .small-form textarea{min-height:96px;resize:vertical}
     .tip{margin-top:6px;font-size:12px;color:#909399;line-height:1.7}
-    .td-ops{white-space:normal;min-width:230px}
+    .td-ops{white-space:normal;min-width:270px}
     .td-ops .op-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
     .td-ops .op-row + .op-row{margin-top:6px}
     .td-ops .op-row a{margin-right:0}
     .td-ops .entry-pick{max-width:104px;height:26px;font-size:12px;border:1px solid #dcdfe6;border-radius:4px;padding:0 4px}
+    .td-ops .domain-pick{max-width:132px;height:26px;font-size:12px;border:1px solid #dcdfe6;border-radius:4px;padding:0 4px;margin-right:8px}
     .td-ops .link-copy-btn{margin-left:0}
     .op-hint{display:block;margin-top:6px;font-size:12px;color:#909399;white-space:normal}
     .link-copy-btn{height:26px;padding:0 10px;border:1px solid #b3d8ff;border-radius:4px;background:#ecf5ff;color:#409eff;font-size:12px;cursor:pointer !important;flex:0 0 auto;transition:all .18s ease;user-select:none}
@@ -787,12 +793,15 @@ function showCopyToast(text) {
 }
 
 function onCopyEntryPick(btn) {
-    var sel = btn && btn.previousElementSibling;
-    var text = sel && sel.value ? sel.value : '';
-    if (!text) return false;
-    if (copyText(text)) {
-        window.alert('复制成功：' + text);
-    }
+    var box   = btn.parentNode;
+    var entry = box.querySelector('select.entry-pick');
+    if (!entry) { return false; }
+    var domSel = box.querySelector('select.domain-pick');
+    var domain = domSel ? domSel.value : (entry.getAttribute('data-domain') || '');
+    var path   = entry.value || '/';
+    if (path.charAt(0) !== '/') { path = '/' + path; }
+    var url = 'https://' + domain + path;
+    copyText(url);
     return false;
 }
 
