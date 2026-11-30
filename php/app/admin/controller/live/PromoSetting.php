@@ -115,7 +115,7 @@ final class PromoSetting extends Backend
         $eTest        = htmlspecialchars((string) $edit['test_code'], ENT_QUOTES);
         $eSort        = (int) $edit['sort'];
         $eStatus      = (int) $edit['status'] === 1 ? ' checked' : '';
-        $noPixelJson  = json_encode(array_values(PromoService::NO_PIXEL_PLATFORMS));
+        $noPixelJson  = json_encode(array_values($this->noPixelPlatforms()));
         $customStyle  = $useCustom ? '' : ' style="display:none"';
         $formTitle    = $eId > 0 ? '编辑渠道' : '新增渠道';
         $formBtnText  = $eId > 0 ? '保存修改' : '保存';
@@ -913,6 +913,19 @@ HTML;
         }
     }
 
+    /**
+     * 「不接像素」的平台列表。
+     * 老版本 PromoService（例如 kiss 站点）没有 NO_PIXEL_PLATFORMS 常量，
+     * 直接引用会 500，所以这里做一次探测并退回最保守的 general/other。
+     */
+    private function noPixelPlatforms(): array
+    {
+        if (defined('app\live\service\PromoService::NO_PIXEL_PLATFORMS')) {
+            return (array) PromoService::NO_PIXEL_PLATFORMS;
+        }
+        return ['general', 'other'];
+    }
+
     /** 落地页入口：模式（landing / redirect）+ 目标页 */
     public function saveEntry(): void
     {
@@ -963,7 +976,7 @@ HTML;
                 throw new \InvalidArgumentException('渠道名称不能为空');
             }
             // 普通推广 / 社媒归因平台（X、Instagram、Reddit 等）不接像素，只要有名称 + 域名即可保存
-            if (!in_array($platform, PromoService::NO_PIXEL_PLATFORMS, true) && $pixelId === '' && $code === '') {
+            if (!in_array($platform, $this->noPixelPlatforms(), true) && $pixelId === '' && $code === '') {
                 throw new \InvalidArgumentException('像素ID 和 像素代码 至少要填一个');
             }
 
