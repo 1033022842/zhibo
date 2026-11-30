@@ -1,7 +1,7 @@
 /* 落地页入口配置：landing.html 打开时读 /api/live/landingConfig
      redirect → 立刻 location.replace(target)，落地页不留停留
-     landing  → 只把页内 CTA（./Home.html / index.html / Chat.html，或带 data-cta 的 a）改写成 target
-   后台：内容运营 → 落地页设置；接口失败 / 超时 / 配置不合法一律按 landing 处理，页面照常可用。
+     landing  → 原样展示：不改写任何按钮（后台「正常展示落地页」时目标页是禁用的）
+   后台：营销推广 → 推广与像素 → 落地页入口；接口失败 / 超时 / 配置不合法一律按 landing 处理，页面照常可用。
    调试：landing.html?fy_lp=landing 强制留在落地页（后台「预览落地页」就用这个链接）。
    接口：GET /api/live/landingConfig → {code,msg,data:{mode,target}}（API 已带 no-store） */
 (function () {
@@ -10,8 +10,7 @@
   window.__fyLanding = true
 
   var API = '/api/live/landingConfig'
-  var CTA_FILES = ['home.html', 'index.html', 'chat.html']
-  var SELECTOR = 'a[data-cta], a[href]'
+  var MODE_KEY = 'fy.lp.mode'
   var HIDE_ID = 'fy-landing-hide'
   var TIMEOUT_MS = 1500
 
@@ -59,71 +58,31 @@
     return s ? t + s : t
   }
 
-  /* './Home.html?px=1#top' → 'home.html'；外站绝对地址返回 '' */
-  function normHref(a) {
-    var href = a.getAttribute('href') || ''
-    if (!href) return ''
-    if (/^(mailto:|tel:|javascript:|data:|#)/i.test(href)) return ''
-    if (/^https?:\/\//i.test(href)) {
-      var host = ''
-      try { host = new URL(href, location.href).host } catch (e) { return '' }
-      if (host !== location.host) return ''
-      href = href.replace(/^https?:\/\/[^/]+/i, '')
-    }
-    href = href.split('#')[0].split('?')[0]
-    href = href.replace(/^\.\//, '').replace(/^\/+/, '')
-    return href.toLowerCase()
+  function cachedMode() {
+    try { return localStorage.getItem(MODE_KEY) || '' } catch (e) { return '' }
   }
 
-  function isCta(a) {
-    if (a.hasAttribute('data-cta')) return true
-    return CTA_FILES.indexOf(normHref(a)) !== -1
-  }
-
-  /* 把所有 CTA 指向 target，保留原链接自带的 ?utm/px 参数 */
-  function applyTarget(target) {
-    var list = document.querySelectorAll(SELECTOR)
-    for (var i = 0; i < list.length; i++) {
-      var a = list[i]
-      if (!isCta(a)) continue
-      var href = a.getAttribute('href') || ''
-      var next = target
-      var qi = href.indexOf('?')
-      if (qi !== -1 && target.indexOf('?') === -1) next = target + href.slice(qi)
-      if (a.getAttribute('href') !== next) a.setAttribute('href', next)
-    }
-  }
-
-  function scheduleApply(target) {
-    applyTarget(target)
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', function () { applyTarget(target) })
-    }
-    window.addEventListener('load', function () {
-      applyTarget(target)
-      setTimeout(function () { applyTarget(target) }, 1200)
-    })
+  function rememberMode(mode) {
+    try { localStorage.setItem(MODE_KEY, mode) } catch (e) {}
   }
 
   function apply(cfg) {
     var mode = cfg && cfg.mode === 'redirect' ? 'redirect' : 'landing'
+    rememberMode(mode)
     var target = safeTarget(trim(cfg && cfg.target))
 
-    if (!target) { showPage(); return }
+    /* 「正常展示落地页」= 页面原样展示，不改按钮也不跳转；目标页只在 redirect 模式下生效 */
+    if (mode !== 'redirect') { showPage(); return }
+    if (!target || forceLanding()) { showPage(); return }
 
-    if (mode === 'redirect' && !forceLanding()) {
-      location.replace(withSearch(target))
-      setTimeout(showPage, 3000) /* 兜底：万一没跳走也别留白屏 */
-      return
-    }
-
-    showPage()
-    scheduleApply(target)
+    location.replace(withSearch(target))
+    setTimeout(showPage, 3000) /* 兜底：万一没跳走也别留白屏 */
   }
 
   function run() {
     var preview = forceLanding()
-    if (!preview && document.readyState === 'loading') hidePage()
+    /* 只有「上次已知是 redirect」才先藏页面，避免正常展示落地页时白屏 1.5s */
+    if (!preview && cachedMode() === 'redirect' && document.readyState === 'loading') hidePage()
 
     var done = false
     var finish = function (cfg) {

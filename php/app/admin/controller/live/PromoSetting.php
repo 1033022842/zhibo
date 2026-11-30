@@ -191,6 +191,8 @@ final class PromoSetting extends Backend
             $copyLandingBtn = '';
             $copyPromoHint = '';
             if ($status === 1) {
+                $pxForLink       = in_array($platform, $this->noPixelPlatforms(), true) ? '' : $platform;
+                $platformForLink = $platform;
                 foreach ($this->resolvePromoDomains((string) ($row['domains'] ?? ''), $domains) as $promoDomain) {
                     if (strpos($promoDomain, '*') !== false) {
                         continue;
@@ -211,7 +213,28 @@ final class PromoSetting extends Backend
                     $landingUrlEsc = htmlspecialchars($landingUrl, ENT_QUOTES);
                     $promoDomainEsc = htmlspecialchars($promoDomain, ENT_QUOTES);
                     $copyPromoBtn = '<button type="button" class="link-copy-btn" data-link="' . $promoUrlEsc . '" title="复制 ' . $promoDomainEsc . ' 的推广链接" style="cursor:pointer" onmousedown="this.style.transform=\'translateY(1px) scale(.97)\';this.style.boxShadow=\'0 1px 3px rgba(64,158,255,.22)\';" onmouseup="this.style.transform=\'\';this.style.boxShadow=\'\';" onmouseleave="this.style.transform=\'\';this.style.boxShadow=\'\';" onclick="return onCopyPromoLink(this)">复制链接</button>';
-                    $copyLandingBtn = '<button type="button" class="link-copy-btn" data-link="' . $landingUrlEsc . '" title="复制 ' . $promoDomainEsc . ' 的落地页推广链接" style="cursor:pointer" onmousedown="this.style.transform=\'translateY(1px) scale(.97)\';this.style.boxShadow=\'0 1px 3px rgba(64,158,255,.22)\';" onmouseup="this.style.transform=\'\';this.style.boxShadow=\'\';" onmouseleave="this.style.transform=\'\';this.style.boxShadow=\'\';" onclick="return onCopyPromoLink(this)">复制落地页</button>';
+                    // 入口下拉：落地页 + 站点内其它页面（客户要能直接复制「落地页链接」投放）
+                    $entryOpts = '<option value="' . $landingUrlEsc . '">落地页 /ai/landing.html</option>';
+                    $entrySeen = ['landing.html' => 1];
+                    foreach (array_slice($this->entryPageList(), 0, 8) as $pageRel) {
+                        $base = strtolower(basename($pageRel));
+                        if (isset($entrySeen[$base])) {
+                            continue;
+                        }
+                        $entrySeen[$base] = 1;
+                        $pageUrl = 'https://' . $promoDomain . '/ai/' . ltrim(preg_replace('#^\./#', '', $pageRel), '/');
+                        $qs = [];
+                        if ($pxForLink !== '') {
+                            $qs['px'] = (string) $pxForLink;
+                        }
+                        $qs['ch'] = (string) $platformForLink;
+                        $pageUrl .= '?' . http_build_query(array_filter($qs, static function ($v) {
+                            return $v !== '';
+                        }));
+                        $entryOpts .= '<option value="' . htmlspecialchars($pageUrl, ENT_QUOTES) . '">页面 /ai/' . htmlspecialchars(basename($pageRel), ENT_QUOTES) . '</option>';
+                    }
+                    $copyLandingBtn = '<select class="entry-pick" title="选择要复制的入口链接" style="max-width:170px;height:28px;margin-right:4px;border:1px solid #dcdfe6;border-radius:4px;font-size:12px;vertical-align:middle">' . $entryOpts . '</select>'
+                        . '<button type="button" class="link-copy-btn" style="cursor:pointer" onclick="return onCopyEntryPick(this)">复制入口</button>';
                     $copyPromoHint = '<span class="op-hint">默认域名：' . $promoDomainEsc . '</span>';
                     $copyableTotal++;
                     break;
@@ -566,15 +589,34 @@ final class PromoSetting extends Backend
                                 <label class="radio-item"><input type="radio" name="mode" value="redirect"{$entryModeRedirectChk}> 访问即跳转到目标页</label>
                             </div>
                         </div>
-                        <div class="line">
+                        <div class="line" id="entryTargetLine"{$entryTargetWrapStyle}>
                             <label>目标页</label>
-                            <select name="target" style="width:100%;padding:8px 10px;border:1px solid #dcdfe6;border-radius:4px;font-size:13px;outline:none">{$entryPageOptions}</select>
+                            <select name="target" id="entryTargetSel" style="width:100%;padding:8px 10px;border:1px solid #dcdfe6;border-radius:4px;font-size:13px;outline:none"{$entryTargetDisabled}>{$entryPageOptions}</select>
                         </div>
-                        <div class="line">
+                        <div class="line" id="entryTargetCustomLine"{$entryTargetWrapStyle}>
                             <label>自定义目标页（可选，填了优先用这里）</label>
-                            <input type="text" name="target_custom" value="" placeholder="自定义，如 https://example.com/x">
+                            <input type="text" name="target_custom" id="entryTargetCustom" value="" placeholder="自定义，如 https://example.com/x"{$entryTargetDisabled}>
                         </div>
-                        <div class="tip">选「正常展示落地页」时只把 landing.html 里的 CTA 指到目标页；选「访问即跳转」时访客一进来就跳过去。</div>
+                        <div class="tip">「正常展示落地页」：页面按钮保持原样，不做跳转也不改写；（下方目标页不可用）<br>「访问即跳转」：访客一进来就跳到目标页。</div>
+                        <script>
+                        (function () {
+                            var radios = document.querySelectorAll('input[name="mode"]');
+                            var sel = document.getElementById('entryTargetSel');
+                            var cus = document.getElementById('entryTargetCustom');
+                            var line1 = document.getElementById('entryTargetLine');
+                            var line2 = document.getElementById('entryTargetCustomLine');
+                            function sync() {
+                                var redirect = document.querySelector('input[name="mode"][value="redirect"]');
+                                var on = !!(redirect && redirect.checked);
+                                if (sel) sel.disabled = !on;
+                                if (cus) cus.disabled = !on;
+                                if (line1) line1.style.opacity = on ? '' : '.55';
+                                if (line2) line2.style.opacity = on ? '' : '.55';
+                            }
+                            for (var i = 0; i < radios.length; i++) radios[i].addEventListener('change', sync);
+                            sync();
+                        })();
+                        </script>
                         <div style="margin-top:12px"><button class="btn btn-primary" type="submit">保存入口设置</button></div>
                     </form>
                 </div>
@@ -732,6 +774,16 @@ function showCopyToast(text) {
     copyToastTimer = window.setTimeout(function () {
         toast.classList.remove('show');
     }, 1600);
+}
+
+function onCopyEntryPick(btn) {
+    var sel = btn && btn.previousElementSibling;
+    var text = sel && sel.value ? sel.value : '';
+    if (!text) return false;
+    if (copyText(text)) {
+        window.alert('复制成功：' + text);
+    }
+    return false;
 }
 
 function onCopyPromoLink(btn) {
@@ -926,13 +978,34 @@ HTML;
         return ['general', 'other'];
     }
 
+    /** 可复制的入口页（站点目录里真实存在的 .html，排除 landing.html 本身） */
+    private function entryPageList(): array
+    {
+        $out = [];
+        foreach (LandingConfigService::availablePages() as $rel) {
+            $base = strtolower(basename($rel));
+            if ($base === 'landing.html' || $base === 'index.html') {
+                continue;
+            }
+            $out[] = $rel;
+        }
+        return $out;
+    }
+
     /** 落地页入口：模式（landing / redirect）+ 目标页 */
     public function saveEntry(): void
     {
         try {
             $mode      = LandingConfigService::normalizeMode((string) $this->request->post('mode', 'landing'));
             $custom    = trim((string) $this->request->post('target_custom', ''));
-            $rawTarget = $custom !== '' ? $custom : (string) $this->request->post('target', LandingConfigService::DEFAULT_TARGET);
+            if ($mode === 'landing') {
+                // 正常展示模式下目标页不生效（前端已禁用），保存时保留原值，避免被空值覆盖
+                $cur = LandingConfigService::read();
+                $curTarget = trim((string) ($cur['target'] ?? ''));
+                $rawTarget = $curTarget !== '' ? $curTarget : LandingConfigService::DEFAULT_TARGET;
+            } else {
+                $rawTarget = $custom !== '' ? $custom : (string) $this->request->post('target', LandingConfigService::DEFAULT_TARGET);
+            }
             [$target, $reason] = LandingConfigService::normalizeTarget($rawTarget);
             if ($target === '') {
                 $this->renderToast(false, $reason !== '' ? $reason : '目标地址不合法', $this->buildIndexUrl(['tab' => 'entry']));
