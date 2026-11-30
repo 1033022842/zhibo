@@ -1470,11 +1470,13 @@ final class Live extends BaseController
         }
 
         $affectionData = null;
-        // 首页角色 content_id=0，好感度按 role_key（home-N）单独记账，避免所有角色共用一个好感度
-        if ($userId > 0 && ($contentId > 0 || $roleKey !== '')) {
+        // 好感度维度：首页角色（role_key=home-N）固定用 content_id=0，靠 role_key 区分，
+        // 与 chatMedia/sendChatMedia 的取值保持完全一致，否则两边会各记一行、永远解锁不了。
+        $affectionCid = strncmp($roleKey, 'home-', 5) === 0 ? 0 : $contentId;
+        if ($userId > 0 && ($affectionCid > 0 || $roleKey !== '')) {
             $affectionService = new AffectionService();
-            $affectionService->addDailyChat($userId, $contentId, $roleKey);
-            $affectionData = $affectionService->get($userId, $contentId, $roleKey);
+            $affectionService->addDailyChat($userId, $affectionCid, $roleKey);
+            $affectionData = $affectionService->get($userId, $affectionCid, $roleKey);
         }
 
         // 聊天尺度分层：会员（已付费）保持原有开放度，未付费收在「暧昧但不露骨」，红线两档共用
@@ -2233,7 +2235,8 @@ final class Live extends BaseController
         $userId    = $this->optionalAuthUserId();
         $affection = 0;
         if ($userId > 0) {
-            $cid       = (int) preg_replace('/^home-/', '', $roleKey);
+            // 与 chat() 一致：home-N 用 content_id=0 + role_key 记账
+            $cid       = strncmp($roleKey, 'home-', 5) === 0 ? 0 : (int) preg_replace('/^home-/', '', $roleKey);
             $affection = (int) (new AffectionService())->get($userId, $cid, $roleKey)['affection'];
         }
         $data['affection']    = $affection;
@@ -2319,8 +2322,8 @@ final class Live extends BaseController
             return $this->jsonFail(ResultCode::PARAM_ERROR, '参数无效');
         }
 
-        // 图片/视频按好感度解锁：图片 20、视频 60
-        $cid       = (int) preg_replace('/^home-/', '', $roleKey);
+        // 图片/视频按好感度解锁：图片 20、视频 60（home-N 与 chat() 同样用 content_id=0）
+        $cid       = strncmp($roleKey, 'home-', 5) === 0 ? 0 : (int) preg_replace('/^home-/', '', $roleKey);
         $affection = (int) (new AffectionService())->get($userId, $cid, $roleKey)['affection'];
         $need      = $type === 'video' ? 60 : 20;
         if ($affection < $need) {
