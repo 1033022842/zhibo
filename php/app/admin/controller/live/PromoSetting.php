@@ -212,9 +212,10 @@ final class PromoSetting extends Backend
                     );
                     $landingUrlEsc = htmlspecialchars($landingUrl, ENT_QUOTES);
                     $promoDomainEsc = htmlspecialchars($promoDomain, ENT_QUOTES);
-                    $copyPromoBtn = '<button type="button" class="link-copy-btn" data-link="' . $promoUrlEsc . '" title="复制 ' . $promoDomainEsc . ' 的推广链接" style="cursor:pointer" onmousedown="this.style.transform=\'translateY(1px) scale(.97)\';this.style.boxShadow=\'0 1px 3px rgba(64,158,255,.22)\';" onmouseup="this.style.transform=\'\';this.style.boxShadow=\'\';" onmouseleave="this.style.transform=\'\';this.style.boxShadow=\'\';" onclick="return onCopyPromoLink(this)">复制链接</button>';
-                    // 入口下拉：落地页 + 站点内其它页面（客户要能直接复制「落地页链接」投放）
-                    $entryOpts = '<option value="' . $landingUrlEsc . '">落地页</option>';
+                    // 统一成一个下拉 + 一个「复制链接」：第一项是站点根（老口径），其余是各入口页
+                    $entryOpts = '<option value="' . $promoUrlEsc . '">站点根（首页）</option>'
+                        . '<option value="' . $landingUrlEsc . '">落地页</option>';
+                    // 其余入口页（站点目录里真实存在的前 8 个）
                     $entrySeen = ['landing.html' => 1];
                     foreach (array_slice($this->entryPageList(), 0, 8, true) as $pageHref => $pageLabel) {
                         $pagePath = ltrim(preg_replace('#^\./#', '', (string) $pageHref), '/');
@@ -234,8 +235,8 @@ final class PromoSetting extends Backend
                         }));
                         $entryOpts .= '<option value="' . htmlspecialchars($pageUrl, ENT_QUOTES) . '">' . htmlspecialchars($this->entryPageLabel($pagePath), ENT_QUOTES) . '</option>';
                     }
-                    $copyLandingBtn = '<select class="entry-pick" title="选择要复制的入口链接">' . $entryOpts . '</select>'
-                        . '<button type="button" class="link-copy-btn" style="cursor:pointer" onclick="return onCopyEntryPick(this)">复制入口</button>';
+                    $copyLandingBtn = '<select class="entry-pick" title="选择要复制的链接">' . $entryOpts . '</select>'
+                        . '<button type="button" class="link-copy-btn" style="cursor:pointer" onclick="return onCopyEntryPick(this)">复制链接</button>';
                     $copyPromoHint = '<span class="op-hint">默认域名：' . $promoDomainEsc . '</span>';
                     $copyableTotal++;
                     break;
@@ -259,7 +260,6 @@ final class PromoSetting extends Backend
                     . '<a href="/admin/live.PromoSetting/pxToggle?id=' . $id . $this->buildActionQuery(['tab' => 'config']) . '">' . $toggleText . '</a>'
                     . '<a href="/admin/live.PromoSetting/pxDel?id=' . $id . $this->buildActionQuery(['tab' => 'config']) . '" class="danger" onclick="return confirm(\'确认删除该渠道？\')">删除</a>'
                     . '</div>'
-                    . '<div class="op-row">' . $copyPromoBtn . '</div>'
                     . '<div class="op-row">' . $copyLandingBtn . '</div>'
                     . $copyPromoHint
                 . '</td>'
