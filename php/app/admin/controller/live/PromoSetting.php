@@ -288,6 +288,9 @@ final class PromoSetting extends Backend
         }
         $entryModeLandingChk  = $entryMode === LandingConfigService::MODE_REDIRECT ? '' : ' checked';
         $entryModeRedirectChk = $entryMode === LandingConfigService::MODE_REDIRECT ? ' checked' : '';
+        // 正常展示落地页时，目标页不生效：控件禁用并置灰（redirect 才可编辑）
+        $entryTargetDisabled  = $entryMode === LandingConfigService::MODE_REDIRECT ? '' : ' disabled';
+        $entryTargetWrapStyle = $entryMode === LandingConfigService::MODE_REDIRECT ? '' : ' style="opacity:.55"';
         $entryLandingFlag     = $entryHasLanding
             ? '<span class="flag" style="background:#f0f9eb;color:#67c23a">已检测到 landing.html</span>'
             : '<span class="flag" style="background:#fdf6ec;color:#e6a23c">站点里没有 landing.html，这里的设置不会生效</span>';
