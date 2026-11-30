@@ -36,6 +36,8 @@ final class LandingConfigService
         './index.html'           => 'index.html — 旧版首页',
         './private_content.html' => 'private_content.html — 私密内容',
         './ShortVideo.html'      => 'ShortVideo.html — 短视频',
+        // 自建角色（AI 女友）页：四站都有这个文件，运营常用作独立投放入口
+        './createCharacter.html' => 'createCharacter.html — AI 女友页',
     ];
 
     private const REMARK_MODE   = '落地页入口模式:landing正常展示 / redirect访问即跳转';
