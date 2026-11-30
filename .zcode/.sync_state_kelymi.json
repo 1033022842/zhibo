@@ -4111,7 +4111,7 @@
  "php/app/admin/controller/live/PostItem.php": "9da27b40fef8ccce702abff88f83f23da6c0e18c",
  "php/app/admin/controller/live/PrivateItem.php": "c48d1736f7ec2b7220654399f6df8fdd16536896",
  "php/app/admin/controller/live/PromoLink.php": "cec1ddb306e2b220bb33ceb19fe53bac13e177e5",
- "php/app/admin/controller/live/PromoSetting.php": "b8ffde503d42ff4ee7c3d675d5fd2c5f47865a6d",
+ "php/app/admin/controller/live/PromoSetting.php": "5a110e0f1fdc23b711dd02da10b05417945796e4",
  "php/app/admin/controller/live/PromoSource.php": "1a54d0fa426ff61f36f68fff5c3e5b2dd67eac93",
  "php/app/admin/controller/live/RechargeChannel.php": "4438c6133f90183af9e2c6572a2f5f7b5046648d",
  "php/app/admin/controller/live/RechargeOrder.php": "46c00def89153146ce2284cd70424c1199dbdb2d",
