@@ -326,6 +326,11 @@ final class AiTaskService
 
     public function completeTask(int $taskId, string $videoUrl, int $durationSec, string $coverUrl = ''): array
     {
+        // worker 回传的成品地址可能被 HTML 实体化（&amp;），也可能带空白：先还原再落库，
+        // 否则签名 URL 的 &amp; 会让前端 <img src> 取不到图。
+        $videoUrl = trim(html_entity_decode($videoUrl, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $coverUrl = trim(html_entity_decode($coverUrl, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
         $task = AiTask::find($taskId);
         if (!$task) {
             throw new BusinessException(ResultCode::TASK_NOT_FOUND);
