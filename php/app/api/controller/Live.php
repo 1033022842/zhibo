@@ -1454,22 +1454,27 @@ final class Live extends BaseController
             try {
                 $quotaService->check($userId, 'chat', $chatLimit, $limitMsg);
             } catch (BusinessException $e) {
-                if (!$payTokens || $overagePrice <= 0) {
+                if ($overagePrice <= 0) {
                     return $this->jsonFail($e->resultCode, $e->getMessage());
                 }
-                // 代币续聊：先校验余额（成功回复后再扣费，避免 AI 失败也扣钱）
+                // 额度用尽后自动用代币续聊（前端不必再发一次 pay_tokens 重试，避免先弹「升级会员」）
+                // 余额不足才拦下，并给出明确的充值提示
                 if ((new WalletService())->balance($userId) + 0.0001 < $overagePrice) {
-                    return $this->jsonFail(ResultCode::BALANCE_NOT_ENOUGH, 'Not enough tokens. Top up to keep chatting.');
+                    return $this->jsonFail(
+                        ResultCode::BALANCE_NOT_ENOUGH,
+                        'Free messages for today are used up. Top up to keep chatting (' . rtrim(rtrim(number_format($overagePrice, 2, '.', ''), '0'), '.') . ' tokens per message).'
+                    );
                 }
                 $chargeOverage = true;
             }
         }
 
         $affectionData = null;
-        if ($userId > 0 && $contentId > 0) {
+        // 首页角色 content_id=0，好感度按 role_key（home-N）单独记账，避免所有角色共用一个好感度
+        if ($userId > 0 && ($contentId > 0 || $roleKey !== '')) {
             $affectionService = new AffectionService();
-            $affectionService->addDailyChat($userId, $contentId);
-            $affectionData = $affectionService->get($userId, $contentId);
+            $affectionService->addDailyChat($userId, $contentId, $roleKey);
+            $affectionData = $affectionService->get($userId, $contentId, $roleKey);
         }
 
         // 聊天尺度分层：会员（已付费）保持原有开放度，未付费收在「暧昧但不露骨」，红线两档共用
@@ -2223,6 +2228,19 @@ final class Live extends BaseController
             return $this->jsonFail(ResultCode::PARAM_ERROR, '参数无效');
         }
         $data = $this->scanChatMedia($roleKey);
+
+        // 图片/视频按好感度解锁：图片 20、视频 60（特殊视频仍是 100）
+        $userId    = $this->optionalAuthUserId();
+        $affection = 0;
+        if ($userId > 0) {
+            $cid       = (int) preg_replace('/^home-/', '', $roleKey);
+            $affection = (int) (new AffectionService())->get($userId, $cid, $roleKey)['affection'];
+        }
+        $data['affection']    = $affection;
+        $data['need_image']   = 20;
+        $data['need_video']   = 60;
+        $data['locked_image'] = $userId > 0 && $affection < 20;
+        $data['locked_video'] = $userId > 0 && $affection < 60;
         return $this->jsonSuccess($data);
     }
 
@@ -2301,6 +2319,18 @@ final class Live extends BaseController
             return $this->jsonFail(ResultCode::PARAM_ERROR, '参数无效');
         }
 
+        // 图片/视频按好感度解锁：图片 20、视频 60
+        $cid       = (int) preg_replace('/^home-/', '', $roleKey);
+        $affection = (int) (new AffectionService())->get($userId, $cid, $roleKey)['affection'];
+        $need      = $type === 'video' ? 60 : 20;
+        if ($affection < $need) {
+            return $this->jsonFail(
+                ResultCode::RATE_LIMIT,
+                ($type === 'video' ? 'Videos unlock at affection 60' : 'Photos unlock at affection 20')
+                . ' (now ' . $affection . '). Chat with her daily to raise it.'
+            );
+        }
+
         $media = $this->scanChatMedia($roleKey);
         $pool  = $type === 'video' ? $media['videos'] : $media['images'];
         if (empty($pool)) {
@@ -2316,7 +2346,6 @@ final class Live extends BaseController
         }
 
         // 角色信息（人设文案用）：home-N → lp_home_character（与送礼同源）
-        $cid = (int) preg_replace('/^home-/', '', $roleKey);
         $home = \think\facade\Db::connect('live_mysql')->table('lp_home_character')
             ->where('id', $cid)->field('id, name, tagline, description')->find();
         $personaName = (string) ($home['name'] ?? $roleKey);

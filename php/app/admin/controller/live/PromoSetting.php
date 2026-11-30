@@ -216,7 +216,7 @@ final class PromoSetting extends Backend
                     $entryOpts = '<option value="/' . $qsStr . '">站点根（首页）</option>'
                         . '<option value="/ai/landing.html' . $qsStr . '">落地页</option>';
                     $entrySeen = ['landing.html' => 1];
-                    foreach (array_slice($this->entryPageList(), 0, 8, true) as $pageHref => $pageLabel) {
+                    foreach (array_slice($this->entryPageList(), 0, 10, true) as $pageHref => $pageLabel) {
                         $pagePath = ltrim(preg_replace('#^\./#', '', (string) $pageHref), '/');
                         $base     = strtolower(basename($pagePath));
                         if (isset($entrySeen[$base])) {
@@ -1038,6 +1038,12 @@ HTML;
             }
             $out[(string) $href] = (string) $label;
         }
+        // AI 女友页（自建角色）放到最前面，避免被后面的 array_slice 截掉
+        if (isset($out['./createCharacter.html'])) {
+            $label = $out['./createCharacter.html'];
+            unset($out['./createCharacter.html']);
+            $out = ['./createCharacter.html' => $label] + $out;
+        }
         return $out;
     }
 
@@ -1051,6 +1057,7 @@ HTML;
             'chat'            => '聊天页',
             'private_content' => '私密内容',
             'shortvideo'      => '短视频',
+            'createcharacter' => 'AI 女友页',
             'index'           => '旧版首页',
         ];
         return $map[$short] ?? $short;

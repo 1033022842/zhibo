@@ -15,9 +15,9 @@ final class AffectionService
     /**
      * 查询好感度（不存在则创建）
      */
-    public function get(int $userId, int $contentId): array
+    public function get(int $userId, int $contentId, string $roleKey = ''): array
     {
-        $row = $this->getOrCreate($userId, $contentId);
+        $row = $this->getOrCreate($userId, $contentId, $roleKey);
         $affection = (int) $row['affection'];
         return [
             'affection' => $affection,
@@ -29,10 +29,10 @@ final class AffectionService
     /**
      * 每天首次对话 +1（一天最多 +1）
      */
-    public function addDailyChat(int $userId, int $contentId): int
+    public function addDailyChat(int $userId, int $contentId, string $roleKey = ''): int
     {
         $today = date('Y-m-d');
-        $row = $this->getOrCreate($userId, $contentId);
+        $row = $this->getOrCreate($userId, $contentId, $roleKey);
 
         if ($row['last_chat_date'] === $today) {
             return (int) $row['affection'];
@@ -53,13 +53,13 @@ final class AffectionService
     /**
      * 代币购买好感度（1:1）
      */
-    public function buy(int $userId, int $contentId, int $amount): array
+    public function buy(int $userId, int $contentId, int $amount, string $roleKey = ''): array
     {
         if ($amount <= 0) {
             throw new BusinessException(ResultCode::PARAM_ERROR, '购买数量必须大于0');
         }
 
-        $row = $this->getOrCreate($userId, $contentId);
+        $row = $this->getOrCreate($userId, $contentId, $roleKey);
         if ((int) $row['affection'] >= self::MAX_AFFECTION) {
             throw new BusinessException(ResultCode::PARAM_ERROR, '好感度已满');
         }
@@ -89,11 +89,12 @@ final class AffectionService
         ];
     }
 
-    private function getOrCreate(int $userId, int $contentId): array
+    private function getOrCreate(int $userId, int $contentId, string $roleKey = ''): array
     {
-        $db = Db::connect('live_mysql');
+        $db  = Db::connect('live_mysql');
         $row = $db->table('lp_ai_affection')
             ->where('user_id', $userId)
+            ->where('role_key', $roleKey)
             ->where('content_id', $contentId)
             ->find();
 
@@ -102,6 +103,7 @@ final class AffectionService
             $id = $db->table('lp_ai_affection')->insertGetId([
                 'user_id'     => $userId,
                 'content_id'  => $contentId,
+                'role_key'    => $roleKey,
                 'affection'   => 0,
                 'created_at'  => $now,
                 'updated_at'  => $now,

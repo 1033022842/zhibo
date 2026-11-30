@@ -47,7 +47,7 @@
     <meta name="action-cable-url" content="wss://sugus.ai/cable">
     <script src="./_shared/jquery-3.6.0.min.js"></script>
     <script src="./js/ui-dialog.js?v=20260927a"></script>
-    <script src="./js/chat.js?v=20261127eu9"></script>
+    <script src="./js/chat.js?v=20261130quota1"></script>
 	<script src="./js/chat-gift.js?v=20261127gift4"></script>
     
 
@@ -219,6 +219,8 @@ body.fy-composer-hidden .fy-composer{transform:translateY(130%);opacity:0;pointe
 .scene-pill svg{color:#d4d4d4;flex:0 0 auto}
 .scene-pill[disabled]{opacity:.35;cursor:not-allowed;pointer-events:none}
 .scene-pill.loading{opacity:.6;pointer-events:none}
+.scene-pill.is-locked{opacity:.55;filter:grayscale(.35)}
+.scene-pill.is-locked:after{content:'';position:absolute;right:-2px;top:-2px;width:10px;height:10px;border-radius:9999px;background:#e75275;box-shadow:0 0 0 2px #141414}
 /* Ask 按钮同款玻璃质感，与 Image/Video 一致 */
 #ask-button{height:32px;padding:0 10px!important;background:linear-gradient(rgba(77,77,77,.3) 0%,rgba(55,55,55,.3) 100%)!important;border:1px solid rgba(82,82,82,.9)!important;border-radius:9999px!important;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);transition:all .3s ease;color:#d4d4d4;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:0 0 auto!important;width:auto!important;cursor:pointer}
 #ask-button:hover{background:linear-gradient(rgba(99,99,99,.4) 0%,rgba(72,72,72,.4) 100%)!important}

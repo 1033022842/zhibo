@@ -1439,6 +1439,18 @@
             vidBtn.style.display = (hasVid || hasImg) ? '' : 'none'
             vidBtn.disabled = !hasVid   // 男角色等无视频 → 置灰
         }
+        // 好感度门槛：未解锁时按钮保留可点（点了会给「还差多少好感度」的提示），只做视觉弱化
+        var affNow = Number(sceneMedia.affection || 0)
+        var imgLocked = !!sceneMedia.lockedImage && token
+        var vidLocked = !!sceneMedia.lockedVideo && token
+        if (imgBtn) {
+            imgBtn.classList.toggle('is-locked', imgLocked)
+            imgBtn.title = imgLocked ? ('Photos unlock at affection ' + (sceneMedia.needImage || 20) + ' (now ' + affNow + ')') : ''
+        }
+        if (vidBtn) {
+            vidBtn.classList.toggle('is-locked', vidLocked)
+            vidBtn.title = vidLocked ? ('Videos unlock at affection ' + (sceneMedia.needVideo || 60) + ' (now ' + affNow + ')') : ''
+        }
         // 手机端输入区据此决定是否折成两行（有场景按钮才需要第二行）
         var formEl = document.getElementById('form')
         if (formEl) formEl.classList.toggle('fy-scene-on', hasImg || hasVid)
@@ -1457,6 +1469,12 @@
                 var data = (d && d.code === '00000' && d.data) ? d.data : null
                 sceneMedia.images = (data && data.images) || []
                 sceneMedia.videos = (data && data.videos) || []
+
+                sceneMedia.affection   = Number(data.affection || 0)
+                sceneMedia.needImage   = Number(data.need_image || 20)
+                sceneMedia.needVideo   = Number(data.need_video || 60)
+                sceneMedia.lockedImage = !!data.locked_image
+                sceneMedia.lockedVideo = !!data.locked_video
                 refreshSceneRow()
             })
             .catch(function () { sceneMedia.loading = false })
@@ -1698,6 +1716,10 @@
                 if (data.special_video) playSpecialVideo(data.special_video)
                 if (!data.reply && !data.media) appendError('No reply received, please try again')
                 // 免费用户：剩余条数不多时提醒一次（用代币续聊的这一条不再提示）
+                if (data.paid_overage) {
+                    var op = Number(consumeOptions.chat_overage_price || 0)
+                    appendQuotaHint('Continued with ' + (op || '') + ' tokens' + (typeof data.balance === 'number' ? (' · balance ' + data.balance) : ''), false)
+                }
                 if (!data.paid_overage && data.quota && data.quota.remaining >= 0 && data.quota.remaining <= 3) {
                     appendQuotaHint(data.quota.remaining > 0
                         ? ('Free messages left today: ' + data.quota.remaining)
