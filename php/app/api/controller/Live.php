@@ -757,8 +757,25 @@ final class Live extends BaseController
             'persona_id' => $personaId,
             'status'     => $status,
             // pending/accepted/processing/completed/failed/none
-            'image_url'  => $imageUrl !== '' ? '/' . ltrim($imageUrl, '/') : '',
+            'image_url'  => self::normalizeCharacterImageUrl($imageUrl),
         ]);
+    }
+
+    /**
+     * 角色形象图地址归一：worker 回传的可能是绝对 URL（对象存储签名），也可能是相对路径。
+     * 绝对地址不能加 '/'（会把 https:// 变成 /https://），HTML 实体的 &amp; 也要还原成 &，
+     * 否则前端 <img src> 拿到坏链接，向导会一直停在「生成中」。
+     */
+    private static function normalizeCharacterImageUrl(string $url): string
+    {
+        $url = trim(html_entity_decode($url, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        if ($url === '') {
+            return '';
+        }
+        if (preg_match('#^https?://#i', $url) === 1) {
+            return $url;
+        }
+        return '/' . ltrim($url, '/');
     }
 
     /**
