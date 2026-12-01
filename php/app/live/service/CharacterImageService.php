@@ -71,9 +71,17 @@ final class CharacterImageService
         // 族裔：ethnicity 优先，race 回退（数字旧编码仍走 LOOKUPS）
         $ethnicity = CharacterFields::ethnicity($fields);
         $parts[] = $ethnicity !== '' ? mb_strtolower($ethnicity) : $this->humanize('race', $fields['race'] ?? null);
-        $hair = $this->hairPart($fields['hairstyle'] ?? null, $fields['hair'] ?? null);
-        if ($hair !== '') {
-            $parts[] = $hair;
+        // 发型与发色分开：旧口径（只有发色）拼出的字符串逐字节不变；新向导带 hairstyle 时
+        // 只把「发型」放进 traits，发色留到句子末尾单独强调，避免模型把 "blonde braids"
+        // 整体当发色、连族裔一起漂白（生产反馈：南亚 + 金色 + 编发 → 出白人）。
+        $hairStyle = $this->humanize('hairstyle', $fields['hairstyle'] ?? null);
+        if ($hairStyle === '') {
+            $hair = $this->humanize('hair', $fields['hair'] ?? null);
+            if ($hair !== '') {
+                $parts[] = $hair;
+            }
+        } else {
+            $parts[] = $hairStyle . ' hair';
         }
         $parts[] = $this->humanize('eye', $fields['eye'] ?? null);
         $parts[] = $this->humanize('body', $fields['body'] ?? null);
@@ -109,12 +117,19 @@ final class CharacterImageService
             // 发色短语前置并加 dyed 强调：asian + 粉/蓝等非自然色的模型先验很弱，
             // 不强调会被「黑发」先验吞掉（生产实测 pink 生成出来是黑发）
             $hairColor = strtolower(trim($this->scalar($fields['hair'] ?? '')));
+            $eth = $ethnicity !== '' ? mb_strtolower($ethnicity) : '';
+            // 染色时额外钉住族裔与肤色：模型对「非自然发色 + 族裔」的组合很弱，会把发色当族徽
+            $ethLock = ($hairColor !== '' && $eth !== '')
+                ? 'Her ethnicity stays ' . $eth . ': ' . $eth . ' facial features and natural skin tone, unchanged. '
+                : '';
             $prompt = 'Photorealistic portrait photo of a ' . ($male ? 'handsome' : 'beautiful') . ' ' . $traits . ' ' . ($male ? 'man' : 'woman')
                 . ($clothingPart !== '' ? ', ' . $clothingPart : '')
-                . '. ' . ($look !== '' ? 'Physical details: ' . $look . '. ' : '')
+                . '. ' . ($ethLock !== '' ? $ethLock : '')
+                . ($look !== '' ? 'Physical details: ' . $look . '. ' : '')
                 . ($hairColor !== '' && $hairColor !== 'black'
                     ? ($male ? 'His' : 'Her') . ' hair is dyed exactly ' . $hairColor . ', vivid and clearly visible. '
                     : '')
+                . ($hairStyle !== '' ? 'Hairstyle: ' . $hairStyle . '. ' : '')
                 . 'Soft studio lighting, detailed skin texture, professional photography, 85mm lens, high quality, 4k';
         }
         return $prompt;
