@@ -1465,8 +1465,10 @@ final class Live extends BaseController
         $overagePrice  = (float) WalletService::config('chat_overage_price', '1');
         $chargeOverage = false;
         if (!$chatUnlimited && !$inPaidCall) {
+            // 额度用尽时同时说明两条路：升级会员无限聊，或按条用代币续聊（价格来自 chat_overage_price）
+            $overageText = rtrim(rtrim(number_format($overagePrice, 2, '.', ''), '0'), '.');
             $limitMsg = empty($entitlement['is_vip'])
-                ? "You've used all {$chatLimit} free messages today. Upgrade to Premium for unlimited chatting."
+                ? "You've used all {$chatLimit} free messages today. Upgrade to Premium for unlimited chatting, or keep chatting without a plan at {$overageText} tokens per message."
                 : "You've reached today's message limit ({$chatLimit}).";
             try {
                 $quotaService->check($userId, 'chat', $chatLimit, $limitMsg);

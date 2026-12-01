@@ -1721,9 +1721,12 @@
                     appendQuotaHint('Continued with ' + (op || '') + ' tokens' + (typeof data.balance === 'number' ? (' · balance ' + data.balance) : ''), false)
                 }
                 if (!data.paid_overage && data.quota && data.quota.remaining >= 0 && data.quota.remaining <= 3) {
+                    var overagePrice = Number(consumeOptions.chat_overage_price || 0)
+                    var usedUpText = 'Free messages for today are used up. Upgrade for unlimited chat'
+                    if (overagePrice > 0) usedUpText += ', or keep chatting without a plan at ' + overagePrice + ' tokens per message'
                     appendQuotaHint(data.quota.remaining > 0
                         ? ('Free messages left today: ' + data.quota.remaining)
-                        : 'Free messages for today are used up. Upgrade for unlimited chat.', data.quota.remaining <= 0)
+                        : usedUpText + '.', data.quota.remaining <= 0)
                 }
                 if (chatHis.length > 24) chatHis = chatHis.slice(-24)
             })
