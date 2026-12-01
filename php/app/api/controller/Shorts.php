@@ -77,8 +77,11 @@ final class Shorts extends BaseController
             $rows = $rows->where('section', '<>', 'private');
         }
 
-        // R18 门控：未充值且非会员的用户不下发限制级短剧
-        if (!$this->canViewR18($this->optionalAuthUserId())) {
+        // R18 门控：未充值且非会员的用户不下发限制级短剧。
+        // safe=1 给公共墙面（posts.html 的随机播放流）用：不管登录身份一律只取非限制级，
+        // 保证随机池与 shorts.html 的公开列表一致，不会抽到 R18 剧。
+        $safe = (int) $this->request->get('safe/d', 0) === 1;
+        if ($safe || !$this->canViewR18($this->optionalAuthUserId())) {
             $rows = $rows->where('is_r18', 0);
         }
 
@@ -98,7 +101,7 @@ final class Shorts extends BaseController
             ->select()
             ->toArray();
 
-        $stats = $this->episodeStats($rows);
+        $stats = $this->episodeStats($rows, $safe);
         $isVip = $this->isVipUser($this->optionalAuthUserId());
         $likeCounts = $this->likeCounts(array_column($rows, 'id'));
         $likedSet = $this->likedSet(array_column($rows, 'id'));
@@ -469,7 +472,7 @@ final class Shorts extends BaseController
      *
      * @param array $shorts lp_short_item 行（需含 id / free_episodes）
      */
-    private function episodeStats(array $shorts): array
+    private function episodeStats(array $shorts, bool $safe = false): array
     {
         $ids = array_filter(array_map('intval', array_column($shorts, 'id')));
         if (!$ids) {
@@ -484,7 +487,7 @@ final class Shorts extends BaseController
         $rows = $this->table()->table('lp_short_episode')
             ->whereIn('short_id', $ids)
             ->where('status', 1)
-            ->field('short_id, episode_no, price, video_url')
+            ->field('short_id, episode_no, price, video_url, is_r18')
             ->order('episode_no', 'asc')
             ->select()
             ->toArray();
@@ -505,7 +508,11 @@ final class Shorts extends BaseController
             }
 
             // 预告片：取最早一集免费集（price = 0）的视频，供 Discover 自动播放；
-            // 付费集不下发，不绕过按集解锁
+            // 付费集不下发，不绕过按集解锁。
+            // safe 模式额外跳过限制级剧集，避免「剧没标 R18、预告却是 R18」。
+            if ($safe && (int) ($row['is_r18'] ?? 0) === 1) {
+                continue;
+            }
             if ($price === 0 && $stats[$sid]['preview'] === '' && trim((string) $row['video_url']) !== '') {
                 $stats[$sid]['preview'] = $this->absoluteUrl((string) $row['video_url']);
             }

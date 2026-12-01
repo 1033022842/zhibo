@@ -353,7 +353,9 @@
         }
     }
 
-    fetch(API_SHORTS, { method: 'GET', headers: headers() })
+    /* safe=1：只要公共列表（shorts.html 那一份），不含限制级短剧；
+       否则登录过的用户会把 R18 剧抽进自动播放流 */
+    fetch(API_SHORTS + '?safe=1', { method: 'GET', headers: headers() })
         .then(function (r) { return r.json() })
         .then(function (d) {
             var list = (d && d.code === '00000' && d.data && Array.isArray(d.data.list)) ? d.data.list : []
