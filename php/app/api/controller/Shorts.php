@@ -194,9 +194,8 @@ final class Shorts extends BaseController
     public function unlock()
     {
         $userId = $this->getAuthUserId();
-        if (!$this->isVipUser($userId)) {
-            return $this->jsonFail(ResultCode::NO_PERMISSION, 'Short dramas are for members only. Please subscribe first.');
-        }
+        // 非会员也能单集解锁（2026-12-01）：前端在会员引导被关掉后提供「20 代币解锁本集」，
+        // 会员仍享受 discounted() 折扣（非会员 discount=0 即原价）。R18 门控在下方单独校验。
         $episodeId = (int) $this->request->post('episode_id/d', 0);
         if ($episodeId <= 0) {
             return $this->jsonFail(ResultCode::PARAM_ERROR, 'episode_id 不能为空');
@@ -208,7 +207,7 @@ final class Shorts extends BaseController
             return $this->jsonFail(ResultCode::RECORD_NOT_FOUND, '剧集不存在或已下架');
         }
 
-        // R18 门控：不可见的剧集也不可解锁（当前 unlock 已要求会员，这里双保险）
+        // R18 门控：不可见的剧集也不可解锁
         if ((int) ($episode['is_r18'] ?? 0) === 1 && !$this->canViewR18($userId)) {
             return $this->jsonFail(ResultCode::RECORD_NOT_FOUND, '剧集不存在或已下架');
         }
@@ -593,6 +592,9 @@ final class Shorts extends BaseController
                     'video_url'    => $this->absoluteUrl((string) $row['video_url']),
                 ];
             }
+            // 非会员：未解锁的集给出真实单价（前端据此显示「N 代币解锁本集」），
+            // 已用代币买过的集直接下发视频地址；会员引导仍然保留（vip_required=1）。
+            $bought = isset($unlocked[$id]);
             return [
                 'id'           => $id,
                 'short_id'     => (int) $row['short_id'],
@@ -600,11 +602,11 @@ final class Shorts extends BaseController
                 'title'        => (string) $row['title'],
                 'poster'       => $this->absoluteUrl((string) $row['poster']),
                 'duration'     => (string) $row['duration'],
-                'price'        => 0,
+                'price'        => $price,
                 'free'         => 0,
-                'unlocked'     => 0,
+                'unlocked'     => $bought ? 1 : 0,
                 'vip_required' => 1,
-                'video_url'    => '',
+                'video_url'    => $bought ? $this->absoluteUrl((string) $row['video_url']) : '',
             ];
         }
 

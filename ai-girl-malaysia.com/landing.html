@@ -108,10 +108,15 @@ h1 em{font-style:normal; background:linear-gradient(92deg,#ff90a6,#f53b70 55%,#c
 .typing i:nth-child(3){animation-delay:.32s}
 @keyframes bounce{0%,60%,100%{transform:translateY(0); opacity:.5}30%{transform:translateY(-4px); opacity:1}}
 .chat-input{display:flex; align-items:center; gap:10px; padding:14px 16px 18px}
-.chat-input .fld{flex:1; height:42px; border-radius:999px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.08);
-  display:flex; align-items:center; padding:0 16px; color:var(--muted2); font-size:13.5px}
+.chat-input .fld{flex:1; min-width:0; height:42px; border-radius:999px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.08);
+  padding:0 16px; color:var(--text); font-family:inherit; font-size:13.5px; outline:none; -webkit-appearance:none; appearance:none}
+.chat-input .fld::placeholder{color:var(--muted2); opacity:1}
+.chat-input .fld:focus{border-color:rgba(249,113,135,.55); background:rgba(255,255,255,.08)}
 .chat-input .send{width:42px;height:42px;border-radius:50%;background:linear-gradient(180deg,#ff6e8f,#f53b70);
-  display:flex;align-items:center;justify-content:center; box-shadow:0 8px 20px -8px rgba(245,59,112,.9)}
+  display:flex;align-items:center;justify-content:center; box-shadow:0 8px 20px -8px rgba(245,59,112,.9);
+  border:0; padding:0; cursor:pointer; flex:none; transition:filter .18s ease, transform .16s ease}
+.chat-input .send:hover{filter:brightness(1.07)}
+.chat-input .send:active{transform:translateY(1px)}
 .chat-input .send svg{width:18px;height:18px;stroke:#fff}
 
 /* floating notification, echoes the classic chat funnel card */
@@ -324,10 +329,10 @@ footer .badge{display:inline-flex; align-items:center; padding:3px 9px; border-r
           <div class="b her">that you owe me a coffee date. I'll wear the red dress 😌</div>
           <div class="typing" id="typing"><i></i><i></i><i></i></div>
         </div>
-        <div class="chat-input">
-          <div class="fld">Type your message…</div>
-          <div class="send" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg></div>
-        </div>
+        <form class="chat-input" id="chatForm" action="./Chat.html" method="get" autocomplete="off">
+          <input class="fld" id="chatMsg" name="msg" type="text" placeholder="Type your message…" aria-label="Type your message" enterkeyhint="send">
+          <button class="send" id="chatSend" type="submit" aria-label="Send message"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg></button>
+        </form>
       </div>
     </div>
   </div>
@@ -563,6 +568,7 @@ footer .badge{display:inline-flex; align-items:center; padding:3px 9px; border-r
 })();
 </script>
   <script src="./js/tracking.js?v=20261113cs1" defer></script>
+  <script src="./js/landing-chat.js?v=20261201lc1" defer></script>
   <script src="./js/landing-cta.js?v=20261130land2"></script>
 </body>
 </html>

@@ -26,6 +26,9 @@
     var STYLE_ID = 'site-series-style'
     var API_EPISODES = '/api/live/shortEpisodes'
     var API_UNLOCK = '/api/live/shortUnlock'
+    // 非会员单集代币解锁的兜底展示价：后端目前对非会员不下发单集真实价格（price=0），
+    // 一旦后端开始下发 ep.price，界面会自动改用真实价格
+    var UNLOCK_PRICE_FALLBACK = 20
     var ACCENT = '#E75275'
 
     var SVG_PLAY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>'
@@ -51,6 +54,8 @@
     var dlg = null
     var feedObserver = null
     var lastMobile = null
+    // 用户关掉会员引导弹窗的短剧 id（只在本页会话内有效，刷新后重新走会员引导）
+    var paywallDismissed = {}
     var state = {
         shortId: 0,
         title: '',
@@ -63,7 +68,8 @@
         confirmId: 0,   // CTA 已点过一次、等待二次确认的剧集
         rateIndex: 0,
         autoPlay: false, // 只有刚解锁成功那一集才自动播放，其余保持暂停待播（同原站）
-        vipRequired: false, // 非会员：整部剧锁定，只能去开通会员
+        vipRequired: false, // 非会员：首点锁定集弹会员引导，关掉后改为单集代币解锁
+        buyingId: 0,        // 正在走「单集代币解锁」（非会员关掉会员弹窗后）的剧集 id
         resumeEpisodeId: 0, // 从观看历史进来时要恢复的剧集
     }
 
@@ -219,6 +225,12 @@
             '#' + DIALOG_ID + ' .cs-token{width:13px;height:13px;display:inline-block;vertical-align:-2px;margin-left:1px;}',
             '#' + DIALOG_ID + ' .cs-cta .cs-token{width:14px;height:14px;vertical-align:-2px;}',
             '#' + DIALOG_ID + ' .cs-free{font-size:13px;font-weight:600;color:#7EE2A8;white-space:nowrap;}',
+            // 非会员关掉会员弹窗后：剧集行里「代币解锁本集」的小按钮
+            '#' + DIALOG_ID + ' .cs-buy{display:inline-flex;align-items:center;gap:3px;padding:4px 10px;border-radius:9999px;' +
+                'border:1px solid rgba(231,82,117,.6);background:rgba(231,82,117,.14);color:' + ACCENT + ';font-family:inherit;' +
+                'font-size:12px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;}',
+            '#' + DIALOG_ID + ' .cs-buy:hover{background:rgba(231,82,117,.26);}',
+            '#' + DIALOG_ID + ' .cs-cta[disabled]{opacity:.6;cursor:default;}',
             '#' + DIALOG_ID + ' .cs-skeleton{padding:0 20px;font-size:13px;color:#9aa0a6;}',
 
             // ---------- 非会员订阅引导弹窗（对齐参考版的 Upgrade to Unlock） ----------
@@ -363,8 +375,30 @@
                 if (t.closest('[data-cs-progress]')) { seekFromEvent(e, scope); return }
             }
 
+            // 剧集行里的「代币解锁本集」入口（锁图标旁，点一下直接扣币）
+            var buyBtn = t.closest ? t.closest('[data-cs-buy]') : null
+            if (buyBtn) { buyEpisode(episodeById(Number(buyBtn.getAttribute('data-cs-buy')) || 0)); return }
+
             var row = t.closest ? t.closest('[data-series-ep]') : null
             if (row) onEpisodeClick(Number(row.getAttribute('data-series-ep')) || 0)
+        })
+
+        // 行改成 div 后补键盘可达性（Enter / 空格等同点击）
+        dlg.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' && e.key !== ' ') return
+            var t = e.target
+            if (!t || !t.closest) return
+            var buyBtn = t.closest('[data-cs-buy]')
+            if (buyBtn) {
+                e.preventDefault()
+                buyEpisode(episodeById(Number(buyBtn.getAttribute('data-cs-buy')) || 0))
+                return
+            }
+            var row = t.closest('[data-series-ep][role="button"]')
+            if (row) {
+                e.preventDefault()
+                onEpisodeClick(Number(row.getAttribute('data-series-ep')) || 0)
+            }
         })
 
         document.body.appendChild(dlg)
@@ -434,12 +468,36 @@
         return '<button type="button" class="cs-cta" data-cs-cta data-vip="1">Subscribe to watch</button>'
     }
 
-    function vipGateHtml(poster, label) {
+    /* 单集代币价：优先用后端下发的 price，非会员接口暂时不下发真实价格时用兜底价 */
+    function epPrice(ep) {
+        var p = Number(ep && ep.price) || 0
+        return p > 0 ? p : UNLOCK_PRICE_FALLBACK
+    }
+
+    /* 非会员关掉会员弹窗之后，锁定的集才可以单集代币解锁（免费集/已解锁集/游客不走这里） */
+    function canTokenUnlock(ep) {
+        if (!ep || !state.vipRequired || !paywallDismissed[state.shortId]) return false
+        if (ep.free || ep.unlocked) return false
+        // 代币解锁需要登录态：游客点了先走登录引导，不显示价格入口
+        return !!token()
+    }
+
+    /* 视频区 / 手机整屏的「代币解锁本集」CTA：点一下直接扣币解锁 */
+    function unlockCta(ep) {
+        var busy = Number(state.buyingId) === Number(ep.id)
+        return '<button type="button" class="cs-cta" data-cs-cta data-buy="1"' + (busy ? ' disabled' : '') + '>' +
+            (busy ? 'Unlocking...' : 'Unlock this episode · ' + epPrice(ep) + ' ' + TOKEN_ICON) +
+          '</button>'
+    }
+
+    function vipGateHtml(poster, label, ep) {
+        var buy = canTokenUnlock(ep)
         return '<div class="cs-locked">' +
             (poster ? '<img class="cs-locked-poster" alt="" src="' + esc(poster) + '">' : '') +
             '<div class="cs-locked-inner">' +
-              '<p class="cs-locked-text">' + (label ? esc(label) + ' · ' : '') + 'Members only</p>' +
-              vipCta() +
+              '<p class="cs-locked-text">' + (label ? esc(label) + ' · ' : '') +
+                (buy ? 'Unlock this episode with tokens' : 'Members only') + '</p>' +
+              (buy ? unlockCta(ep) : vipCta()) +
             '</div>' +
           '</div>'
     }
@@ -592,9 +650,10 @@
         }
 
         // 非会员：目录可见；前 N 集（ep.free）依然可播，其余锁定
-        if (state.vipRequired && !ep.free) {
+        // （关掉会员弹窗后用代币解锁过的集，unlocked=1，直接播）
+        if (state.vipRequired && !ep.free && !ep.unlocked) {
             stageAttrs(true, false, false)
-            stage.innerHTML = vipGateHtml(ep.poster || state.poster, episodeLabel(ep))
+            stage.innerHTML = vipGateHtml(ep.poster || state.poster, episodeLabel(ep), ep)
             return
         }
 
@@ -652,13 +711,13 @@
     }
 
     function feedSlideHtml(ep, index) {
-        var vipLocked = state.vipRequired && !ep.free
+        var vipLocked = state.vipRequired && !ep.free && !ep.unlocked
         var locked = vipLocked || !ep.unlocked
         var hasVideo = !!ep.video_url
 
         var body
         if (vipLocked) {
-            body = vipGateHtml(ep.poster || state.poster, episodeLabel(ep))
+            body = vipGateHtml(ep.poster || state.poster, episodeLabel(ep), ep)
         } else if (locked) {
             var confirming = Number(state.confirmId) === Number(ep.id)
             body = '<div class="cs-locked">' +
@@ -797,9 +856,16 @@
             var isCurrent = Number(ep.id) === Number(state.currentId)
 
             var right
-            if (state.vipRequired && !ep.free) {
-                // 非会员（含未登录）：免费集之外每集只显示一把锁
+            var buyable = state.vipRequired && !ep.free && !ep.unlocked && canTokenUnlock(ep)
+            if (state.vipRequired && !ep.free && !ep.unlocked) {
+                // 非会员（含未登录）：免费集之外每集只显示一把锁；
+                // 关掉会员弹窗后，锁旁边再给一个「代币解锁本集」的入口
                 right = SVG_LOCK
+                if (buyable) {
+                    right += '<button type="button" class="cs-buy" data-cs-buy="' + ep.id + '"' +
+                        ' aria-label="Unlock this episode for ' + epPrice(ep) + ' tokens">' +
+                        epPrice(ep) + ' ' + TOKEN_ICON + '</button>'
+                }
             } else if (ep.unlocked && ep.free) {
                 right = '<span class="cs-free">Free</span>'
             } else if (ep.unlocked) {
@@ -808,11 +874,15 @@
                 right = SVG_LOCK + '<span class="cs-price">' + (ep.price > 0 ? ep.price + ' ' + TOKEN_ICON : 'Free') + '</span>'
             }
 
+            // 行内带「代币解锁」按钮时用 div 承载（button 里不能再套 button）
+            var rowTag = buyable ? 'div' : 'button'
+            var rowAttrs = buyable ? ' role="button" tabindex="0"' : ' type="button"'
             html +=
-                '<button type="button" class="cs-ep" data-series-ep="' + ep.id + '" data-current="' + (isCurrent ? '1' : '0') + '">' +
+                '<' + rowTag + rowAttrs + ' class="cs-ep" data-series-ep="' + (Number(ep.id) || 0) + '"' +
+                  ' data-current="' + (isCurrent ? '1' : '0') + '">' +
                   '<span class="cs-ep-label">' + esc(episodeLabel(ep)) + '</span>' +
                   '<span class="cs-ep-right">' + right + '</span>' +
-                '</button>'
+                '</' + rowTag + '>'
         }
         var list = dlg.querySelector('[data-series-list]')
         if (list) list.innerHTML = html
@@ -841,10 +911,22 @@
         var ep = episodeById(id)
         if (!ep) return
 
-        // 非会员：点任意一集都先弹订阅引导（弹窗里显示该集名字），点按钮再去订阅页
+        // 非会员：第一次点锁定的集，仍然弹会员引导（保持现状）；
+        // 用户把引导关掉之后，再点该集就改走「单集代币解锁」
         if (state.vipRequired) {
+            // 已解锁的集：行为不变，直接看（不再弹会员引导）
+            if (ep.unlocked) { selectEpisode(ep); return }
+            if (!paywallDismissed[state.shortId]) {
+                selectEpisode(ep)
+                showPremium(ep.poster || state.poster, episodeLabel(ep))
+                return
+            }
+            // 免费集：行为不变，直接看
+            if (ep.free) { selectEpisode(ep); return }
+            // 游客：仍然先走登录引导（代币解锁需要登录态）
+            if (needLogin()) { selectEpisode(ep); return }
+            // 会员弹窗已关：选中后视频区显示「代币解锁本集」，点 CTA 才扣币
             selectEpisode(ep)
-            showPremium(ep.poster || state.poster, episodeLabel(ep))
             return
         }
 
@@ -856,7 +938,12 @@
     }
 
     function onCtaClick() {
-        if (state.vipRequired) { goVip(); return }
+        if (state.vipRequired) {
+            var vipEp = current()
+            if (canTokenUnlock(vipEp)) { buyEpisode(vipEp); return }
+            goVip(vipEp)
+            return
+        }
 
         var ep = current()
         if (!ep || ep.unlocked) return
@@ -869,6 +956,50 @@
             return
         }
         unlock(ep)
+    }
+
+    /* 非会员单集代币解锁：点一下就调 shortUnlock，成功后直接播这一集（失败必须明确提示） */
+    function buyEpisode(ep) {
+        if (!ep || ep.free || ep.unlocked) return
+        if (state.buyingId) return
+        if (needLogin()) return
+
+        state.buyingId = Number(ep.id)
+        state.currentId = Number(ep.id)
+        render()
+
+        fetch(API_UNLOCK, {
+            method: 'POST',
+            headers: headers({ 'Content-Type': 'application/x-www-form-urlencoded' }),
+            body: 'episode_id=' + encodeURIComponent(ep.id),
+        })
+            .then(function (r) { return r.json() })
+            .then(function (res) {
+                state.buyingId = 0
+                if (!res || res.code !== '00000') {
+                    // 余额不足 = C0100 → errText 给出明确文案（Not enough tokens...）
+                    alertBox(errText(res))
+                    render()
+                    return
+                }
+                var fresh = res.data && res.data.episode ? res.data.episode : null
+                ep.unlocked = 1
+                ep.video_url = fresh ? (fresh.video_url || '') : ''
+                if (fresh && Number(fresh.price) > 0) ep.price = Number(fresh.price)
+                state.currentId = Number(ep.id)
+                state.confirmId = 0
+                state.autoPlay = true
+                if (window.layer) {
+                    layer.msg(Number(res.data && res.data.charged) === 1 ? 'Unlocked!' : 'Already unlocked')
+                }
+                render()
+                if (!ep.video_url) alertBox('Unlocked, but this episode has no video yet.')
+            })
+            .catch(function () {
+                state.buyingId = 0
+                alertBox('Network error, please try again')
+                render()
+            })
     }
 
     function unlock(ep) {
@@ -1062,6 +1193,12 @@
             if (e.target.closest('[data-premium-cta]')) { location.href = './Subscriptions.html' }
         })
 
+        // 任何关闭方式（关闭按钮 / 遮罩 / ESC）都算「用户拒绝了会员引导」：
+        // 之后同一部剧再点锁定集，就改为显示单集代币解锁入口
+        // cancel 先到、close 在下个任务才到，两个都挂（dismissPaywall 内部去重，只重渲染一次）
+        el.addEventListener('cancel', dismissPaywall)
+        el.addEventListener('close', dismissPaywall)
+
         document.body.appendChild(el)
         return el
     }
@@ -1084,6 +1221,15 @@
     function closePremium() {
         var el = document.getElementById(PREMIUM_ID)
         if (el && el.open) el.close()
+        dismissPaywall()
+    }
+
+    /* 记下「用户关掉了会员引导」：同一部剧再点锁定集时改走单集代币解锁 */
+    function dismissPaywall() {
+        if (!state.shortId) return
+        if (paywallDismissed[state.shortId]) return
+        paywallDismissed[state.shortId] = 1
+        if (dlg && dlg.open) render()
     }
 
     /* 打开剧集弹窗本体（数据加载完再显示，避免非会员先闪一下） */
@@ -1110,6 +1256,7 @@
         state.rateIndex = 0
         state.autoPlay = false
         state.vipRequired = false
+        state.buyingId = 0
         state.resumeEpisodeId = Number(opt.episodeId || 0)
 
         var list = d.querySelector('[data-series-list]')
