@@ -2430,6 +2430,45 @@
     return true
   }
 
+
+  /* 顶栏 Tokens 胶囊下拉的兜底绑定。
+   * 历史原因：这个下拉的点击/收起逻辑一直写在 js/main.js 里，
+   * 而 Chat.html 不引 main.js（它自带 chat.js 的整套顶栏），
+   * 于是只有 Chat 页点代币按钮没反应。这里在「main.js 没加载」时补一份等价逻辑，
+   * 有 main.js 的页面靠 window.LiveLoginGateway 标记跳过，避免双重绑定来回 toggle。 */
+  function bindTokenChipFallback() {
+    if (window.LiveLoginGateway) return
+    if (window.__fyChipFallback) return
+    window.__fyChipFallback = true
+    function close() {
+      var pop = document.getElementById('navbar-tokens-dropdown')
+      if (pop) pop.classList.add('hidden')
+      var wrap = document.getElementById('token-chip-wrap')
+      if (wrap) wrap.classList.remove('open')
+      var btn = document.getElementById('token-chip-button')
+      if (btn) btn.setAttribute('aria-expanded', 'false')
+    }
+    document.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('#token-chip-button') : null
+      if (btn) {
+        e.preventDefault()
+        e.stopPropagation()
+        var pop = document.getElementById('navbar-tokens-dropdown')
+        var wrap = document.getElementById('token-chip-wrap')
+        var willOpen = !!(pop && pop.classList.contains('hidden'))
+        if (pop) pop.classList.toggle('hidden', !willOpen)
+        if (wrap) wrap.classList.toggle('open', willOpen)
+        btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false')
+        return
+      }
+      if (e.target && e.target.closest && e.target.closest('#token-chip-wrap')) return
+      close()
+    }, true)
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') close()
+    })
+  }
+
   function run() {
     try {
       var __bound = render()
@@ -2442,6 +2481,7 @@
       syncAuth()
       syncStudioEntryWatch()
       bindPageCatSync()
+      bindTokenChipFallback()
       renderBottomBar()
       bindBottomBar()
       bindAuthWatch()
