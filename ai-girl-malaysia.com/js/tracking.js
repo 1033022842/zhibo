@@ -1035,3 +1035,44 @@
 
   start()
 })()
+
+  /* ---------- 「已添加到桌面」上报（登录用户、每天最多一次） ----------
+     standalone：用户从主屏图标以独立窗口打开（iOS/Android 都成立，最可靠的落地信号）
+     installed ：浏览器 appinstalled 事件（需站点具备可安装条件） */
+  ;(function () {
+    try {
+      var KEY = 'fy.pwa.report'
+      var token = ''
+      try { token = localStorage.getItem('live_access_token') || '' } catch (e) {}
+      if (!token) return
+      var day = new Date().toISOString().slice(0, 10)
+      try { if (localStorage.getItem(KEY) === day) return } catch (e) {}
+
+      var sent = false
+      function report(mode) {
+        if (sent) return
+        sent = true
+        try {
+          fetch('/api/v1/site/pwaInstall', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+            body: JSON.stringify({ mode: mode }),
+            credentials: 'include',
+            keepalive: true
+          }).then(function (r) { return r.json() }).then(function (j) {
+            if (j && j.code === '00000' && j.data && j.data.ok) {
+              try { localStorage.setItem(KEY, day) } catch (e) {}
+            }
+          }).catch(function () {})
+        } catch (e) {}
+      }
+
+      var standalone = false
+      try {
+        standalone = !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+      } catch (e) {}
+      if (!standalone && window.navigator && window.navigator.standalone === true) standalone = true
+      if (standalone) report('standalone')
+      window.addEventListener('appinstalled', function () { report('installed') })
+    } catch (e) {}
+  })()

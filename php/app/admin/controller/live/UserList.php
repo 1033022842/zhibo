@@ -51,6 +51,9 @@ final class UserList extends Backend
         'last_login_at' => ['last_login_at', 'last_login_time', 'login_at'],
         'status'        => ['status'],
         'is_deleted'    => ['is_deleted'],
+        // 「已添加到桌面」：前端 tracking.js 上报的 PWA standalone / appinstalled
+        'pwa_installed_at' => ['pwa_installed_at'],
+        'pwa_source'       => ['pwa_source'],
     ];
 
     /** 代币余额在关联表上的候选列名 */
@@ -270,6 +273,8 @@ final class UserList extends Backend
     .col-token{width:120px}
     .col-vip{width:190px}
     .col-time{width:140px}
+    .col-pwa{width:150px}
+    .tag.pwa{background:#12251c;border-color:#1e4634;color:#5fd6a0}
     .col-op{width:76px;text-align:right}
     .name{color:#e8eefc;font-weight:600;display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
     .mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;color:#9db0d8}
@@ -491,7 +496,7 @@ HTML;
         $fields = [];
         $joins  = [];
 
-        foreach (['id', 'nickname', 'email', 'phone', 'user_no', 'status'] as $key) {
+        foreach (['id', 'nickname', 'email', 'phone', 'user_no', 'status', 'pwa_installed_at', 'pwa_source'] as $key) {
             if (isset($map[$key])) {
                 $fields[] = '`u`.`' . $map[$key] . '` AS `' . $key . '`';
             }
@@ -595,6 +600,7 @@ HTML;
             'has_created'     => isset($map['created_at']),
             'has_last_login'  => $lastLoginExpr !== '',
             'has_status'      => isset($map['status']),
+            'has_pwa'         => isset($map['pwa_installed_at']),
             'sortable'        => $sortable,
             'default_sort'    => $defaultSort,
             'default_dir'     => 'desc',
@@ -625,6 +631,9 @@ HTML;
         }
         if (!empty($plan['has_last_login'])) {
             $head[] = ['key' => 'last_login', 'label' => '最近登录', 'class' => 'col-time', 'sort' => 'last_login'];
+        }
+        if (!empty($plan['has_pwa'])) {
+            $head[] = ['key' => 'pwa', 'label' => '桌面安装', 'class' => 'col-pwa'];
         }
         $head[] = ['key' => 'op', 'label' => '操作', 'class' => 'col-op'];
 
@@ -721,6 +730,19 @@ HTML;
                 return $value === null
                     ? '<span class="muted">—</span>'
                     : '<span class="muted">' . $this->e(self::formatTime($value)) . '</span>';
+
+            case 'pwa':
+                if (empty($plan['has_pwa'])) {
+                    return '<span class="muted">—</span>';
+                }
+                $at = (int) ($row['pwa_installed_at'] ?? 0);
+                if ($at <= 0) {
+                    return '<span class="muted">未安装</span>';
+                }
+                $src  = (string) ($row['pwa_source'] ?? '');
+                $tip  = $src === 'installed' ? '浏览器 appinstalled 事件' : '从桌面图标独立窗口打开';
+                return '<span class="tag pwa" title="' . $this->e($tip) . '">已安装</span>'
+                    . '<span class="vip-exp">' . $this->e(self::formatTime($at)) . '</span>';
 
             case 'op':
                 $id = (int) ($row['id'] ?? 0);
@@ -902,6 +924,9 @@ HTML;
         }
         if (empty($plan['has_last_login'])) {
             $notes[] = '未找到最近登录列（lp_user / lp_user_profile），该列已隐藏。';
+        }
+        if (empty($plan['has_pwa'])) {
+            $notes[] = 'lp_user 没有 pwa_installed_at 列，「桌面安装」列已隐藏（先执行升级 SQL）。';
         }
         if ($q !== '' && $sortable === []) {
             $notes[] = '该表没有可用排序列，已按数据库默认顺序输出。';

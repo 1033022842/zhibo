@@ -89,4 +89,32 @@ final class Site extends BaseController
 
         return $this->jsonSuccess(['hit' => $ok]);
     }
+
+    /**
+     * 「已添加到桌面」上报（PWA / 主屏快捷方式启动）
+     * 前端 tracking.js 命中 display-mode:standalone（含 iOS navigator.standalone）
+     * 或收到 appinstalled 事件时调用；同一用户只记录首次时间。
+     */
+    public function pwaInstall()
+    {
+        $mode = (string) $this->request->post('mode', 'standalone');
+        if (!in_array($mode, ['standalone', 'installed'], true)) {
+            $mode = 'standalone';
+        }
+        $uid = $this->optionalAuthUserId();
+        if ($uid <= 0) {
+            return $this->jsonSuccess(['ok' => false, 'reason' => 'guest']);
+        }
+
+        $now = time();
+        try {
+            \think\facade\Db::connect('live_mysql')->table('lp_user')
+                ->where('id', $uid)->where('pwa_installed_at', 0)
+                ->update(['pwa_installed_at' => $now, 'pwa_source' => $mode]);
+        } catch (\Throwable $e) {
+            return $this->jsonSuccess(['ok' => false, 'reason' => 'schema']);
+        }
+
+        return $this->jsonSuccess(['ok' => true, 'at' => $now, 'mode' => $mode]);
+    }
 }
