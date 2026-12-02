@@ -5109,7 +5109,7 @@
  "": "php/sql/upgrade_greeting.sql",
  "php/app/admin/controller/live/GreetingText.php": "d7c747bfb602b7c5bffbe28858599188c795b5d7",
  "php/app/admin/controller/live/GreetingReport.php": "bcc8dee258187e2c62c730dfca2219b53bc94c34",
- "ai-girl-malaysia.com/landing.html": "cc157c310e6b86893bf7051328699bff0c1e33f7",
+ "ai-girl-malaysia.com/landing.html": "28cf936e5f6cfc39de2bd7e01bc807f9fc9ee212",
  "ai-girl-malaysia.com/js/landing-cta.js": "d86131987f9f5de7f8a2c59e89d41e1d594fee46",
  "ai-girl-malaysia.com/js/chat-list-actions.js": "969416cd99b8b1ebf6ef97cb07fb3cc257b6fa34",
  "php/app/live/service/LandingConfigService.php": "fc8b9faaaf84e41b305d0d49c7c962af4f687aa2",
