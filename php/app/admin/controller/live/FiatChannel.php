@@ -43,6 +43,17 @@ final class FiatChannel extends Backend
     ];
 
     /**
+     * 列表已并入「充值渠道」页（live.RechargeChannel/index）。
+     * 直接访问本控制器时跳过去，避免出现 500 错误页。
+     */
+    public function index(): void
+    {
+        $key = (string) $this->request->param('_key', '');
+        $url = '/admin/live.RechargeChannel/index' . ($key !== '' ? '?_key=' . rawurlencode($key) : '');
+        throw new \think\exception\HttpResponseException(redirect($url));
+    }
+
+    /**
      * 新增 / 编辑表单
      */
     public function edit(): void
