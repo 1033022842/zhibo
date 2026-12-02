@@ -25,7 +25,9 @@
      注册时由 main.js 一起提交给后端。首触归因：已记录过就不再覆盖。 */
   var ATTR_KEYS = [
     'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
-    'campaign_id', 'campaign_name', 'adset_id', 'adset_name', 'ad_id', 'ad_name', 'fbclid'
+    'campaign_id', 'campaign_name', 'adset_id', 'adset_name', 'ad_id', 'ad_name', 'fbclid',
+    // 各广告平台点击 ID：Google(gclid/gbraid/wbraid) / TikTok(ttclid) / Microsoft(msclkid)
+    'gclid', 'gbraid', 'wbraid', 'ttclid', 'msclkid'
   ]
 
   /* ---------------- 平台识别（与后端 PromoService 规则保持一致） ----------------
@@ -127,9 +129,11 @@
       // campaign_name={{campaign.name}}&adset_name={{adset.name}}&ad_name={{ad.name}}）
       if (localStorage.getItem('sugus.attr') === null) {
         var attr = {}
+        // 点击 ID 常超过 128 字符（ttclid 尤甚），单独放宽到 255，避免截断后无法回传平台
+        var CLICK_IDS = { gclid: 1, gbraid: 1, wbraid: 1, ttclid: 1, msclkid: 1 }
         for (var i = 0; i < ATTR_KEYS.length; i++) {
           var v = String(q.get(ATTR_KEYS[i]) || '').trim()
-          if (v) attr[ATTR_KEYS[i]] = v.slice(0, 128)
+          if (v) attr[ATTR_KEYS[i]] = v.slice(0, CLICK_IDS[ATTR_KEYS[i]] ? 255 : 128)
         }
         localStorage.setItem('sugus.attr', JSON.stringify(attr))
       }
@@ -557,6 +561,9 @@
       }
     }
 
+    // 同一像素被多条配置重复挂载时（多域名/重复录入）只上报一次，
+    // 否则同一个事件会按配置条数重复计数
+    var seen = {}
     for (var i = 0; i < items.length; i++) {
       var it = items[i] || {}
       if (!pxOverride && !domainMatched(it.domains)) continue
@@ -564,6 +571,17 @@
       var platform = String(it.platform || 'other')
       var pixel = String(it.pixel || '').trim()
       var code = String(it.code || '').trim()
+
+      var dk = pixel ? (platform + '|' + pixel) : ''
+      if (dk && seen[dk] != null) {
+        var prev = targets[seen[dk]]
+        var addEvts = (it.events && it.events.length) ? it.events : ALL_EVENTS
+        for (var e = 0; e < addEvts.length; e++) {
+          if (prev.events.indexOf(addEvts[e]) < 0) prev.events.push(addEvts[e])
+        }
+        if (!prev.test) prev.test = String(it.test || '').trim()
+        continue
+      }
 
       // 单条像素出问题不能影响其它像素（脚本被拦截、ID 非法等）
       try {
@@ -586,9 +604,10 @@
 
       targets.push({
         platform: platform,
-        events: (it.events && it.events.length) ? it.events : ALL_EVENTS,
+        events: (it.events && it.events.length) ? it.events.slice() : ALL_EVENTS.slice(),
         test: String(it.test || '').trim()
       })
+      if (dk) seen[dk] = targets.length - 1
     }
 
     if (fbReady) { try { window.fbq('track', 'PageView') } catch (e) {} }

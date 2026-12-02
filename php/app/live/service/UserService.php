@@ -216,7 +216,7 @@ final class UserService
         $attr = array_merge([
             'domain' => '', 'channel' => '', 'px' => '', 'link_name' => '', 'link_id' => '',
             'platform' => '', 'campaign' => '', 'adset' => '', 'ad' => '',
-            'utm_source' => '', 'utm_medium' => '',
+            'utm_source' => '', 'utm_medium' => '', 'gclid' => '', 'ttclid' => '',
         ], $attr);
         $exists = $email !== '' ? UserAuth::where('auth_type', 'email')
             ->where('auth_key', $email)
@@ -263,6 +263,9 @@ final class UserService
             $user->reg_campaign = mb_substr(trim((string) $attr['campaign']), 0, 128);
             $user->reg_adset    = mb_substr(trim((string) $attr['adset']), 0, 128);
             $user->reg_ad       = mb_substr(trim((string) $attr['ad']), 0, 128);
+            // 点击 ID：Google(gclid/gbraid/wbraid) / TikTok(ttclid)，供后续离线转化回传
+            $user->reg_gclid    = mb_substr(trim((string) ($attr['gclid'] ?? '')), 0, 255);
+            $user->reg_ttclid   = mb_substr(trim((string) ($attr['ttclid'] ?? '')), 0, 255);
             $user->reg_link_name = mb_substr(trim((string) $attr['link_name']), 0, 128);
             // 代理归因：推广链接名称 → ?px= 像素归属 → 代理独有域名（平台主域名不参与）
             // class_exists 兜底：未接代理体系的客户站（如 kiss）没有 AgentService.php，

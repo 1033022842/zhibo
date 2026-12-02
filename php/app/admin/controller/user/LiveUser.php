@@ -922,6 +922,14 @@ EDIT;
         if ($regPxRaw !== '') {
             $srcRows .= '<div class="row"><span class="label">推广像素</span><span class="value">' . htmlspecialchars($regPxRaw) . '</span></div>';
         }
+        $regGclid  = trim((string) ($user->reg_gclid ?? ''));
+        $regTtclid = trim((string) ($user->reg_ttclid ?? ''));
+        if ($regGclid !== '') {
+            $srcRows .= '<div class="row"><span class="label">Google 点击ID</span><span class="value">' . htmlspecialchars($regGclid) . '</span></div>';
+        }
+        if ($regTtclid !== '') {
+            $srcRows .= '<div class="row"><span class="label">TikTok 点击ID</span><span class="value">' . htmlspecialchars($regTtclid) . '</span></div>';
+        }
 
         // 订阅记录（lp_vip_order：代币购买 / 网关付款 / 后台手动开通 三类都在这里）
         $vipOrders = Db::connect('live_mysql')->table('lp_vip_order')->alias('o')

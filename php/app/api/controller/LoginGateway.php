@@ -356,6 +356,8 @@ final class LoginGateway extends BaseController
                 'campaign' => $pick(['campaign_name', 'campaign_id', 'utm_campaign']),
                 'adset' => $pick(['adset_name', 'adset_id', 'utm_term']),
                 'ad' => $pick(['ad_name', 'ad_id', 'utm_content']),
+                'gclid' => $pick(['gclid', 'gbraid', 'wbraid'], 255),
+                'ttclid' => $pick(['ttclid'], 255),
             ],
             'invite_code' => $pick(['invite_code'], 64), 'device_id' => $pick(['device_id']),
             'event_id' => $pick(['event_id']), 'source_url' => $pick(['source_url'], 1500),

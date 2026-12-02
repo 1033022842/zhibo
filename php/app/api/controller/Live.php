@@ -88,6 +88,9 @@ final class Live extends BaseController
             'campaign'   => $pick(['campaign_name', 'campaign_id', 'utm_campaign']),
             'adset'      => $pick(['adset_name', 'adset_id', 'utm_term']),
             'ad'         => $pick(['ad_name', 'ad_id', 'utm_content']),
+            // 广告平台点击 ID：Google(gclid/gbraid/wbraid) / TikTok(ttclid)
+            'gclid'      => $pick(['gclid', 'gbraid', 'wbraid']),
+            'ttclid'     => $pick(['ttclid']),
         ];
     }
 
