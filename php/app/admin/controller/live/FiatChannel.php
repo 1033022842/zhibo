@@ -38,6 +38,7 @@ final class FiatChannel extends Backend
         'aipowerpay' => 'AIPowerPay（信用卡收银台，USD 计价，3DS 在网关页内完成）',
         'wisonpay' => 'WisonPay（美国 USD；网关产品留空使用默认收银台）',
         'hisspay'  => 'HissPay（USD 托管收银台；网关标识填代收产品编码，留空用 .env 的 PRODUCT）',
+        'bitpay'   => 'BitPay 169 卡收银台（USD 借记/信用卡；参数走 .env 的 BITPAY 段）',
         'sjhsll'   => '铭森支付（微信/支付宝 CNY；网关标识填 1=微信 2=支付宝）',
         'skytrade' => 'Skytrade 固定商品链接（USD、汇率 1；金额映射见 config/skytrade.php）',
     ];

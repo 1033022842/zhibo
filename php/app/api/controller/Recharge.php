@@ -797,6 +797,70 @@ final class Recharge extends BaseController
     }
 
     /**
+     * BitPay（169 卡收银台）异步通知（免登录，MD5 验签）
+     *
+     * 通知体所有非空字段参与签名，签名值放请求头 sign（与下单同一规则）。
+     * 处理完成必须原样返回非空纯文本（这里返回 SUCCESS），否则网关会重推。
+     */
+    public function notifyBitPay()
+    {
+        $ok   = static fn() => response('SUCCESS', 200, ['Content-Type' => 'text/plain;charset=utf-8']);
+        $raw  = (string) $this->request->getContent();
+        $body = json_decode($raw, true);
+        if (!is_array($body)) {
+            return response('invalid request', 400, ['Content-Type' => 'text/plain;charset=utf-8']);
+        }
+
+        $bp = new \app\live\service\BitPayService();
+        try {
+            $payment = $bp->verifyNotify($body, (string) $this->request->header('sign', ''));
+        } catch (\Throwable $e) {
+            \think\facade\Log::warning('[recharge:notifyBitPay] invalid notification: ' . $e->getMessage()
+                . ' raw=' . mb_substr($raw, 0, 1000));
+            return response('FAIL', 400, ['Content-Type' => 'text/plain;charset=utf-8']);
+        }
+
+        $orderNo = (string) $payment['merchantOrderId'];
+        $status  = strtoupper((string) $payment['orderStatus']);
+        \think\facade\Log::info(sprintf(
+            '[recharge:notifyBitPay] order=%s platform=%s status=%s amount=%s',
+            $orderNo,
+            (string) $payment['orderId'],
+            $status,
+            (string) $payment['amount']
+        ));
+
+        if (in_array($status, ['FAILED', 'REJECTED', 'EXPIRED'], true)) {
+            $reason = trim((string) ($payment['errorMsg'] ?? ''));
+            $this->service->markGatewayFailed(
+                $orderNo,
+                'BitPay 支付失败' . ($reason !== '' ? '：' . mb_substr($reason, 0, 120) : '')
+            );
+            return $ok();
+        }
+        if ($status !== 'PAID') {
+            // 中间态（CREATED/PAYING/PROCESSING）只 ack，等最终态再入账
+            return $ok();
+        }
+
+        try {
+            $this->service->confirmByGateway(
+                $orderNo,
+                (string) $payment['orderId'],
+                '',
+                'BitPay',
+                [],
+                $payment
+            );
+        } catch (\Throwable $e) {
+            \think\facade\Log::error('[recharge:notifyBitPay] 入账失败：' . $e->getMessage() . ' order=' . $orderNo);
+            return response('error', 500, ['Content-Type' => 'text/plain;charset=utf-8']);
+        }
+
+        return $ok();
+    }
+
+    /**
      * HissPay 代收异步通知（免登录，SHA-256 验签）
      *
      * 通知体所有非 null 字段 + 请求头 appId/timestamp/nonce 参与签名；

@@ -31,6 +31,7 @@ Route::post('v1/recharge/notifyWisonPay', '\app\api\controller\Recharge@notifyWi
 
 // HissPay 代收异步通知（免登录，SHA-256 签名，ACK 纯文本 SUCCESS）
 Route::post('v1/recharge/notifyHissPay', '\app\api\controller\Recharge@notifyHissPay');
+Route::post('v1/recharge/notifyBitPay', '\app\api\controller\Recharge@notifyBitPay');
 
 // 铭森支付（微信/支付宝）异步通知（免登录，MD5 验签）
 Route::post('v1/recharge/notifySjhsll', '\app\api\controller\Recharge@notifySjhsll');

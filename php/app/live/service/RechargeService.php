@@ -945,6 +945,16 @@ final class RechargeService
                 throw new BusinessException(ResultCode::SERVER_ERROR, 'This payment method is not available yet.');
             }
         }
+        if ($gateway === 'bitpay') {
+            // BitPay 169 卡收银台：固定美元计价、2 位小数（金额按美分整数传）
+            if (strtoupper((string) $fx['currency']) !== (string) config('bitpay.currency')
+                || (int) $channel['decimals'] !== 2) {
+                throw new BusinessException(ResultCode::PARAM_ERROR, 'Invalid payment channel configuration.');
+            }
+            if (!(new BitPayService())->enabled()) {
+                throw new BusinessException(ResultCode::SERVER_ERROR, 'This payment method is not available yet.');
+            }
+        }
 
         // 印度网关只认整数卢比：带派萨的金额（如 ₹949.95）会返回 submitted 但收银台地址为空，
         // 用户点支付没有任何反应。落单前就抹平到整卢比，保证页面展示金额与实际扣款一致。
@@ -964,6 +974,7 @@ final class RechargeService
             'sjhsll'     => (string) config('sjhsll.order_prefix'),
             'skytrade'   => (string) config('skytrade.order_prefix'),
             'hisspay'    => (string) config('hisspay.order_prefix'),
+            'bitpay'     => (string) config('bitpay.order_prefix'),
         ];
 
         $db  = Db::connect('live_mysql');
@@ -973,7 +984,7 @@ final class RechargeService
             'user_id'         => $userId,
             // 走网关的记网关 code，这样网关查单补单（reconcileGateway）能自动带上；
             // 纯人工通道记 'fiat'，订单直接进后台「充值审核」等运营核对
-            'pay_channel'     => in_array($gateway, ['starpay', 'mkpay', 'mkpay_vn', 'mkpay_mx', 'mkpay_in', 'cregis', 'aipowerpay', 'wisonpay', 'sjhsll', 'skytrade', 'hisspay'], true) ? $gateway : 'fiat',
+            'pay_channel'     => in_array($gateway, ['starpay', 'mkpay', 'mkpay_vn', 'mkpay_mx', 'mkpay_in', 'cregis', 'aipowerpay', 'wisonpay', 'sjhsll', 'skytrade', 'hisspay', 'bitpay'], true) ? $gateway : 'fiat',
             'channel_id'      => 0,
             'fiat_channel_id' => (int) $channel['id'],
             'package_id'      => $opt['package_id'] ?? null,
@@ -1373,6 +1384,27 @@ final class RechargeService
                 ),
                 (string) ($channel['gref'] ?? ''),
                 $clientIp
+            );
+            return [
+                'system_ref' => $pay['gateway_id'],
+                'pay_url'    => $pay['pay_url'],
+                'updated_at' => date('Y-m-d H:i:s'),
+            ];
+        }
+        if ($gateway === 'bitpay') {
+            // BitPay 169 卡收银台：只要订单号 / 金额 / 描述 / 回跳地址，卡信息在收银台页填写
+            $pay = (new BitPayService())->createCheckout(
+                (string) $order['order_no'],
+                BitPayService::cents((float) $fx['amount']),
+                (string) ($channel['instructions'] ?? '') !== ''
+                    ? (string) $channel['instructions']
+                    : (string) ($order['biz_type'] === 'vip' ? 'Membership subscription' : 'AI companion coins'),
+                (string) config('bitpay.notify_url'),
+                $returnUrl !== '' ? $returnUrl : (string) (
+                    $order['biz_type'] === 'vip'
+                        ? config('bitpay.return_url_vip')
+                        : config('bitpay.return_url')
+                )
             );
             return [
                 'system_ref' => $pay['gateway_id'],
@@ -1926,6 +1958,28 @@ final class RechargeService
                         $stat['recovered']++;
                         Log::info('[recharge:reconcile] HissPay 补单成功 ' . $orderNo);
                     } elseif (HissPayService::isFailed($payment)) {
+                        $this->markPayChecked((int) $r['id'], 2);
+                        $stat['unpaid']++;
+                    }
+                    continue;
+                }
+
+                if ((string) $r['pay_channel'] === 'bitpay') {
+                    // BitPay 169：按商户订单号查会话/订单状态，PAID 才入账
+                    $bp = new BitPayService();
+                    if (!$bp->enabled()) {
+                        $stat['skipped']++;
+                        continue;
+                    }
+                    $payment = $bp->query($orderNo);
+                    if (BitPayService::isPaid($payment)) {
+                        $payment['merchantOrderId'] = $orderNo;
+                        $payment['_appId'] = (string) config('bitpay.app_id');
+                        $this->markPayChecked((int) $r['id'], 1);
+                        $this->confirmByGateway($orderNo, (string) ($payment['orderId'] ?? ''), '', 'BitPay(查单补单)', [], $payment);
+                        $stat['recovered']++;
+                        Log::info('[recharge:reconcile] BitPay 补单成功 ' . $orderNo);
+                    } elseif (BitPayService::isFailed($payment)) {
                         $this->markPayChecked((int) $r['id'], 2);
                         $stat['unpaid']++;
                     }

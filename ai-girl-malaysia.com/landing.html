@@ -4,6 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sugus.ai — Your AI girlfriend is already typing</title>
+		<script id="fy-host-title">
+		/* Title follows the visiting domain: when a promo host (heygirl.one / sugus.live ...) opens
+		   the landing page, swap the brand prefix for the current host so the tab matches the URL. */
+		(function () {
+			try {
+				var host = (location.hostname || '').toLowerCase().replace(/^www\./, '');
+				if (!host) return;
+				var label = host.split('.')[0];
+				var title = document.title || '';
+				var sep = title.indexOf('\u2014');
+				if (sep < 0) sep = title.indexOf(' | ');
+				if (sep < 0) sep = title.indexOf(' - ');
+				var head = sep > 0 ? title.slice(0, sep).trim() : '';
+				var tail = sep > 0 ? title.slice(sep).replace(/^[\s\u2014|-]+/, '').trim() : 'Your AI girlfriend is already typing';
+				var headLabel = head.split('.')[0].toLowerCase();
+				if (!head || headLabel !== label) return;
+				document.title = host + ' \u2014 ' + tail;
+				var syncMeta = function () {
+					var og = document.querySelector('meta[property="og:title"]');
+					if (og) og.setAttribute('content', document.title);
+					var ogUrl = document.querySelector('meta[property="og:url"]');
+					if (ogUrl) ogUrl.setAttribute('content', location.origin + location.pathname);
+					var canon = document.querySelector('link[rel="canonical"]');
+					if (canon && /^https?:/i.test(canon.getAttribute('href') || '')) {
+						canon.setAttribute('href', location.origin + location.pathname);
+					}
+				};
+				if (document.readyState === 'loading') {
+					document.addEventListener('DOMContentLoaded', syncMeta, { once: true });
+				} else {
+					syncMeta();
+				}
+			} catch (e) {}
+		})();
+		</script>
 <noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
 <meta name="description" content="She is online right now and waiting for your first message. Chat, voice notes, AI selfies and live streams with the most realistic AI companions on Sugus.ai. Free to start, no download needed.">
 <meta name="theme-color" content="#0d0a0f">
