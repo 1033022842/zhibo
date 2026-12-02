@@ -4096,7 +4096,7 @@
  "php/app/admin/controller/live/Crowdfunding.php": "a5bae1423d9d1404f7da1de9cb520ca684642f75",
  "php/app/admin/controller/live/CsChannel.php": "9dea4837f457e69811603130cfe1ca2cf920017a",
  "php/app/admin/controller/live/FaceSwapTemplate.php": "6e0545af026f99e133a77b069f41eecc89d22108",
- "php/app/admin/controller/live/FiatChannel.php": "24108b2c3cece06cfb3025dc7b0ab8fcd691b853",
+ "php/app/admin/controller/live/FiatChannel.php": "2dcf9c6809c6bf5c261b40d4ecaaf4388c2167e5",
  "php/app/admin/controller/live/Gift.php": "6210798e4e204a32b1457b4b1412b725dc0963be",
  "php/app/admin/controller/live/HomeBanner.php": "434162dd242216ea7489593f0e570912c37a0208",
  "php/app/admin/controller/live/HomeCharacter.php": "aa1ae3b616fd18541ab259b0467729459f0e1b3b",
