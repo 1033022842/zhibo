@@ -54,6 +54,13 @@ final class UserList extends Backend
         // 「已添加到桌面」：前端 tracking.js 上报的 PWA standalone / appinstalled
         'pwa_installed_at' => ['pwa_installed_at'],
         'pwa_source'       => ['pwa_source'],
+        // 注册来源：推广渠道快照 + 原始参数（?px= 推广像素行 ID / 像素串、推广域名）
+        'reg_channel_name' => ['reg_channel_name'],
+        'reg_link_name'    => ['reg_link_name'],
+        'reg_channel'      => ['reg_channel'],
+        'reg_platform'     => ['reg_platform'],
+        'reg_px'           => ['reg_px'],
+        'reg_domain'       => ['reg_domain'],
     ];
 
     /** 代币余额在关联表上的候选列名 */
@@ -96,6 +103,8 @@ final class UserList extends Backend
         try {
             $schema = $this->loadSchema();
             $plan   = self::buildSelectPlan($schema);
+            // 注册渠道列：把 reg_px 解析成后台「推广与像素」里配置的渠道名称（老数据没有快照时兜底）
+            $plan['pixel_names'] = $this->pixelNameMap();
 
             if ($tab === 'vip' && !$plan['has_vip']) {
                 $tab = 'all';
@@ -274,6 +283,10 @@ final class UserList extends Backend
     .col-vip{width:190px}
     .col-time{width:140px}
     .col-pwa{width:150px}
+    .col-channel{width:210px}
+    .chan-name{display:block;font-weight:600;color:#e8e8ee;line-height:1.35;word-break:break-all}
+    .chan-dom{display:block;font-size:12px;color:#8b8b95;line-height:1.4;margin-top:1px}
+    .chan-px{display:inline-block;margin-top:3px;font-size:11px;color:#7f7f89;background:#1d1d23;border:1px solid #2d2d35;border-radius:4px;padding:0 4px}
     .tag.pwa{background:#12251c;border-color:#1e4634;color:#5fd6a0}
     .col-op{width:76px;text-align:right}
     .name{color:#e8eefc;font-weight:600;display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
@@ -429,8 +442,12 @@ HTML;
 
         $vipOrderMap = self::mapColumns($vipOrderColumns, self::VIP_ORDER_COLUMNS);
 
+        $hasChannel = isset($map['reg_channel']) || isset($map['reg_channel_name'])
+            || isset($map['reg_link_name']) || isset($map['reg_px']) || isset($map['reg_platform']);
+
         return [
             'map'              => $map,
+            'has_channel'      => $hasChannel,
             'types'            => $types,
             'wallet'           => $wallet,
             'profile'          => $profile,
@@ -496,7 +513,11 @@ HTML;
         $fields = [];
         $joins  = [];
 
-        foreach (['id', 'nickname', 'email', 'phone', 'user_no', 'status', 'pwa_installed_at', 'pwa_source'] as $key) {
+        foreach ([
+            'id', 'nickname', 'email', 'phone', 'user_no', 'status', 'pwa_installed_at', 'pwa_source',
+            // 注册来源：渠道名称快照 + 原始 px / 渠道标签 / 推广域名
+            'reg_channel_name', 'reg_link_name', 'reg_channel', 'reg_platform', 'reg_px', 'reg_domain',
+        ] as $key) {
             if (isset($map[$key])) {
                 $fields[] = '`u`.`' . $map[$key] . '` AS `' . $key . '`';
             }
@@ -601,6 +622,8 @@ HTML;
             'has_last_login'  => $lastLoginExpr !== '',
             'has_status'      => isset($map['status']),
             'has_pwa'         => isset($map['pwa_installed_at']),
+            'has_channel'     => isset($map['reg_channel']) || isset($map['reg_channel_name'])
+                || isset($map['reg_link_name']) || isset($map['reg_px']) || isset($map['reg_platform']),
             'sortable'        => $sortable,
             'default_sort'    => $defaultSort,
             'default_dir'     => 'desc',
@@ -625,6 +648,9 @@ HTML;
         }
         if (!empty($plan['has_vip'])) {
             $head[] = ['key' => 'vip', 'label' => '会员', 'class' => 'col-vip', 'sort' => 'vip'];
+        }
+        if (!empty($plan['has_channel'])) {
+            $head[] = ['key' => 'channel', 'label' => '注册渠道', 'class' => 'col-channel'];
         }
         if (!empty($plan['has_created'])) {
             $head[] = ['key' => 'created', 'label' => '注册时间', 'class' => 'col-time', 'sort' => 'created_at'];
@@ -721,6 +747,9 @@ HTML;
 
                 return $out;
 
+            case 'channel':
+                return $this->channelCell($row, $plan);
+
             case 'created':
                 return '<span class="muted">' . $this->e(self::formatTime($row['created_at'] ?? null)) . '</span>';
 
@@ -782,6 +811,76 @@ HTML;
         }
 
         return is_array($rows) ? $rows : [];
+    }
+
+    /**
+     * 推广渠道名称映射（lp_promo_pixel）：reg_px 里既可能是渠道行 ID，也可能是像素串，两个键都建一份。
+     *
+     * @return array{id:array<string,string>,pid:array<string,string>}
+     */
+    private function pixelNameMap(): array
+    {
+        $map = ['id' => [], 'pid' => []];
+        try {
+            $rows = $this->db()->table('lp_promo_pixel')->field('id,name,pixel_id')->select();
+            foreach ((is_object($rows) && method_exists($rows, 'toArray') ? $rows->toArray() : (array) $rows) as $r) {
+                $name = trim((string) ($r['name'] ?? ''));
+                if ($name === '') {
+                    continue;
+                }
+                $id = trim((string) ($r['id'] ?? ''));
+                if ($id !== '') {
+                    $map['id'][$id] = $name;
+                }
+                $pid = trim((string) ($r['pixel_id'] ?? ''));
+                if ($pid !== '') {
+                    $map['pid'][$pid] = $name;
+                }
+            }
+        } catch (\Throwable $e) {
+            // 没装推广像素表的站：忽略，列照常显示其它来源
+        }
+
+        return $map;
+    }
+
+    /**
+     * 注册渠道单元格：渠道名称（注册时快照）→ 渠道配置当前名称 → 推广链接名 → 渠道标签 → 像素串。
+     */
+    private function channelCell(array $row, array $plan): string
+    {
+        $px     = trim((string) ($row['reg_px'] ?? ''));
+        $snap   = trim((string) ($row['reg_channel_name'] ?? ''));
+        $names  = $plan['pixel_names'] ?? ['id' => [], 'pid' => []];
+        $pixName = $px !== '' ? ($names['id'][$px] ?? $names['pid'][$px] ?? '') : '';
+
+        $name = $snap !== '' ? $snap : $pixName;
+        if ($name === '') {
+            $name = trim((string) ($row['reg_link_name'] ?? ''));
+        }
+        if ($name === '') {
+            $name = trim((string) ($row['reg_channel'] ?? ''));
+        }
+        if ($name === '') {
+            $name = trim((string) ($row['reg_platform'] ?? ''));
+        }
+        if ($name === '') {
+            $name = $px;
+        }
+        if ($name === '') {
+            return '<span class="muted">—</span>';
+        }
+
+        $html = '<span class="chan-name">' . $this->e($name) . '</span>';
+        $domain = trim((string) ($row['reg_domain'] ?? ''));
+        if ($domain !== '') {
+            $html .= '<span class="chan-dom">' . $this->e($domain) . '</span>';
+        }
+        if ($px !== '' && $px !== $name && $pixName !== '' || ($px !== '' && $snap === '' && $pixName === '' && $px !== $name)) {
+            $html .= '<span class="chan-px">px=' . $this->e($px) . '</span>';
+        }
+
+        return $html;
     }
 
     private function buildQuery(array $schema, array $plan, string $q, string $tab)
