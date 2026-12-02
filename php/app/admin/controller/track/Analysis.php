@@ -132,9 +132,12 @@ final class Analysis extends Backend
 
         // ---- 筛选下拉选项：域名 / 渠道（lp_promo_visit 未建的站库降级为空） ----
         try {
-            $domains  = array_column(Db::connect($this->connection)->query(
-                'SELECT DISTINCT domain FROM lp_promo_visit WHERE domain <> \'\' ORDER BY domain LIMIT 100'
-            ), 'domain');
+            $domains  = array_values(array_intersect(
+                array_map('strtolower', array_column(Db::connect($this->connection)->query(
+                    'SELECT DISTINCT domain FROM lp_promo_visit WHERE domain <> \'\' ORDER BY domain LIMIT 200'
+                ), 'domain')),
+                $this->ownDomains()
+            ));
             $channels = array_column(Db::connect($this->connection)->query(
                 'SELECT DISTINCT channel FROM lp_promo_visit WHERE channel <> \'\' ORDER BY channel LIMIT 100'
             ), 'channel');
@@ -632,7 +635,42 @@ final class Analysis extends Backend
 
     private function filterParam(string $name): string
     {
-        return mb_substr(trim((string) $this->request->get($name, '')), 0, 64);
+        $v = mb_substr(trim((string) $this->request->get($name, '')), 0, 64);
+        if ($name === 'domain' && $v !== '') {
+            // 只接受本站自有域名：历史库里可能留有别的站的域名（例如从母站复制过来的数据），
+            // 传进来也不认，避免报表被外部域名带偏。
+            $ok = in_array(strtolower($v), $this->ownDomains(), true);
+            return $ok ? strtolower($v) : '';
+        }
+        return $v;
+    }
+
+    /**
+     * 本站自有域名集合：后台配置的推广域名 + 当前访问域名（含 www/裸域）。
+     * 用于把 lp_promo_visit 里的历史遗留域名（别的站、CDN 回源 Host、IP）挡在报表之外。
+     */
+    private function ownDomains(): array
+    {
+        $set = [];
+        try {
+            foreach ((new \app\live\service\PromoService())->siteDomains() as $d) {
+                $d = strtolower(trim((string) $d));
+                if ($d !== '' && preg_match('/^[a-z0-9.\-]{1,120}$/', $d)) {
+                    $set[$d] = true;
+                }
+            }
+        } catch (Throwable $e) {
+            // 配置读取失败时只按访问域名判断
+        }
+        $host = strtolower((string) $this->request->host(true));
+        $host = (string) preg_replace('/:\d+$/', '', $host);
+        if ($host !== '' && preg_match('/^[a-z0-9.\-]{1,120}$/', $host)) {
+            $bare = (string) preg_replace('/^www\./', '', $host);
+            $set[$host]  = true;
+            $set[$bare]  = true;
+            $set['www.' . $bare] = true;
+        }
+        return array_keys($set);
     }
 
     /** 分页参数 */
