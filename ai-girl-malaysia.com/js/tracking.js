@@ -103,7 +103,11 @@
     try {
       var q = new URLSearchParams(location.search)
 
-      if (localStorage.getItem('reg_domain') === null) {
+      /* 首次到访，或本次落地显式带了渠道参数，才写归因：
+         同一域名下老访客点新渠道链接（如先 FB 再 ?ch=telegram）也要按最后一次显式点击归属，
+         否则 reg_channel 会永远停在第一次的空值/旧渠道上。 */
+      var explicitCh = String(q.get('ch') || q.get('src') || q.get('utm_source') || '').trim().slice(0, 64)
+      if (localStorage.getItem('reg_domain') === null || explicitCh) {
         var host = (location.hostname || '').toLowerCase()
         if (!host || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host === 'localhost') host = ''
         var ch = String(q.get('ch') || q.get('src') || q.get('utm_source') || '').slice(0, 64)
