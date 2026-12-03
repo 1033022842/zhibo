@@ -632,8 +632,8 @@ const renderChart = () => {
     chart.setOption({
         tooltip: { trigger: 'axis' },
         // 图例固定在顶部，网格上下留足空间，避免图例与横轴日期标签在底部挤在一起
-        legend: { data: ['PV', 'UV', '注册', '登录用户'], top: 8, itemGap: 18 },
-        grid: { left: 48, right: 24, top: 64, bottom: 76, containLabel: true },
+        legend: { data: ['PV', 'UV', '注册', '登录用户'], top: 0, left: 'center', padding: [0, 0, 10, 0], itemGap: 18 },
+        grid: { left: 16, right: 24, top: 84, bottom: 16, containLabel: true },
         xAxis: { type: 'category', boundaryGap: false, data: dates },
         yAxis: { type: 'value', minInterval: 1 },
         series: [
