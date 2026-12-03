@@ -584,6 +584,11 @@ HTML;
     private function keyQuery(): string
     {
         $key = (string) $this->request->param('_key', '');
+        if ($key === '') {
+            // 页面内的链接（如代理列表的「编辑」）必须自带浮动密钥：
+            // 从菜单 iframe 进入时若未带 _key，浏览器又不发 Referer/Cookie，FloatAuth 会直接 404。
+            $key = trim((string) env('ADMIN_FLOAT_KEY', ''));
+        }
         return $key !== '' ? '?_key=' . urlencode($key) : '';
     }
 
