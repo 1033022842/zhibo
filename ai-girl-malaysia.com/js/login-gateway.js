@@ -674,6 +674,18 @@
       loginContext = context()
       tg.disabled = true
       tg.classList.add('is-busy')
+      /* 必须留在点击手势里同步开窗：放到 fetch 回调里再 window.open 会被
+         Safari/iOS 以及 Chrome（接口超过 ~5s 时）判成弹窗直接拦截，
+         用户只能看到“Open t.me/... and press START”这句兜底提示。 */
+      var opener = null
+      try { opener = window.open('', 'telegram_login') } catch (e) { opener = null }
+      if (opener) {
+        try {
+          opener.document.write('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Telegram</title><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0f1014;color:#e8e8ea;font:15px/1.6 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">Opening Telegram…</body>')
+          opener.document.close()
+        } catch (e) { /* 跨域/被禁用写入时忽略 */ }
+      }
+      tgWin = opener
       post('/telegramStart', loginContext).then(function (d) {
         if (!d || !d.deep_link) {
           tgStop()
@@ -682,11 +694,16 @@
         }
         code = d.code
         browser = d.browser
-        /* 不加 noopener：需要窗口引用才能在成功后自动关闭 TG 标签。
-           即使被拦截/返回 null，也不中断轮询。 */
-        try { tgWin = window.open(d.deep_link, 'telegram_login') } catch (e) { tgWin = null }
-        if (!tgWin) {
-          message('Open t.me/' + provider.bot + ' and press START to finish signing in.')
+        /* 复用点击时开好的窗口；被拦或已被用户关掉才补开一次。 */
+        var opened = false
+        if (tgWin && !tgWin.closed) {
+          try { tgWin.location.replace(d.deep_link); opened = true } catch (e) { opened = false }
+        }
+        if (!opened) {
+          try { tgWin = window.open(d.deep_link, 'telegram_login'); opened = !!tgWin } catch (e) { tgWin = null }
+        }
+        if (!opened) {
+          message('Open t.me/' + provider.bot + '?start=' + d.code + ' and press START — this page finishes automatically.')
         }
         schedule(1200)
       }).catch(function (err) {
