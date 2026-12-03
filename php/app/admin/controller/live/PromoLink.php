@@ -168,9 +168,9 @@ final class PromoLink extends Backend
                 . '<td class="num">' . (int) $sub['b'] . ' / ' . number_format((float) $sub['amt'], 2) . '</td>'
                 . '<td>' . $statusHtml . '</td>'
                 . '<td class="ops">'
-                    . '<a href="/admin/live.PromoLink/index?id=' . $lid . $this->keyQuery() . '">编辑</a>'
-                    . '<a href="/admin/live.PromoLink/toggle?id=' . $lid . $this->keyQuery() . '">' . $toggleText . '</a>'
-                    . '<a href="/admin/live.PromoLink/del?id=' . $lid . $this->keyQuery() . '" onclick="return confirm(\'确认删除该推广链接？\')" class="danger">删除</a>'
+                    . '<a href="/admin/live.PromoLink/index?id=' . $lid . $this->keyQuery('&') . '">编辑</a>'
+                    . '<a href="/admin/live.PromoLink/toggle?id=' . $lid . $this->keyQuery('&') . '">' . $toggleText . '</a>'
+                    . '<a href="/admin/live.PromoLink/del?id=' . $lid . $this->keyQuery('&') . '" onclick="return confirm(\'确认删除该推广链接？\')" class="danger">删除</a>'
                 . '</td>'
                 . '</tr>';
         }

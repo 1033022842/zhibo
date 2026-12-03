@@ -173,8 +173,8 @@ final class Agent extends Backend
                 . '<td>' . $lastLogin . '</td>'
                 . '<td class="ops">'
                 . ($canEdit
-                    ? '<a href="/admin/live.Agent/index?id=' . $id . $this->keyQuery() . '">编辑</a>'
-                      . '<a href="/admin/live.Agent/toggle?id=' . $id . $this->keyQuery() . '">' . ($status ? '停用' : '启用') . '</a>'
+                    ? '<a href="/admin/live.Agent/index?id=' . $id . $this->keyQuery('&') . '">编辑</a>'
+                      . '<a href="/admin/live.Agent/toggle?id=' . $id . $this->keyQuery('&') . '">' . ($status ? '停用' : '启用') . '</a>'
                     : '<span class="muted">—</span>')
                 . '</td>'
                 . '</tr>';
