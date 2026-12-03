@@ -17,11 +17,19 @@
             <el-form-item label="域名">
                 <el-select v-model="domain" clearable filterable placeholder="全部" class="ta-select">
                     <el-option v-for="d in options.domains" :key="d" :label="d" :value="d" />
+                    <template #empty>
+                        <div class="ta-select-empty">还没有访问数据，等站点产生流量后自动出现</div>
+                    </template>
                 </el-select>
             </el-form-item>
             <el-form-item label="渠道">
                 <el-select v-model="channel" clearable filterable placeholder="全部" class="ta-select">
                     <el-option v-for="c in options.channels" :key="c" :label="c" :value="c" />
+                    <template #empty>
+                        <div class="ta-select-empty">
+                            还没有渠道，先去「推广与像素」新建一个，投放时带上渠道参数即可选到
+                        </div>
+                    </template>
                 </el-select>
             </el-form-item>
             <el-form-item>
@@ -41,6 +49,45 @@
                         </el-card>
                     </el-col>
                 </el-row>
+                <el-card shadow="never" class="ta-src-card">
+                    <template #header>
+                        <div class="ta-src-head">
+                            <div>
+                                <span class="ta-src-title">流量来源构成</span>
+                                <span class="ta-src-desc">按会话首访归类 · 站内跳转不计为新来源</span>
+                            </div>
+                            <el-radio-group v-model="mixScope" size="small">
+                                <el-radio-button label="all">全部</el-radio-button>
+                                <el-radio-button label="agent">代理推广</el-radio-button>
+                                <el-radio-button label="own">自有团队</el-radio-button>
+                            </el-radio-group>
+                        </div>
+                    </template>
+                    <div class="ta-src-sum">
+                        <span>会话 <b>{{ mixTotals.sessions }}</b></span>
+                        <span>访客 <b>{{ mixTotals.uv }}</b></span>
+                        <span :class="['ta-src-tag', 'is-agent']">代理推广 {{ mixTotals.agent_sessions }}（{{ mixTotals.agent_pct }}%）</span>
+                        <span :class="['ta-src-tag', 'is-own']">自有团队 {{ mixTotals.own_sessions }}（{{ mixTotals.own_pct }}%）</span>
+                        <span v-if="mixTotals.agent_sessions === 0" class="ta-src-tip">
+                            还没有代理链接带来的访问：让代理在「推广与像素」建渠道，用带 ?px= 的专属链接投放后，这里会自动分开统计
+                        </span>
+                    </div>
+                    <div v-loading="mixLoading" class="ta-src-bars">
+                        <div v-for="r in mixRows" :key="r.key" class="ta-src-col">
+                            <div class="ta-src-pct" :style="{ color: srcColor(r.key) }">{{ mixPct(r) }}</div>
+                            <div class="ta-src-track">
+                                <div
+                                    v-if="mixSessions(r) > 0"
+                                    class="ta-src-bar"
+                                    :style="{ height: mixHeight(r) + 'px', background: srcColor(r.key) }"
+                                ></div>
+                            </div>
+                            <div class="ta-src-ico" :style="{ color: srcColor(r.key) }" v-html="srcIcon(r.key)"></div>
+                            <div class="ta-src-name">{{ r.name }}</div>
+                            <div class="ta-src-val">{{ mixValue(r) }}</div>
+                        </div>
+                    </div>
+                </el-card>
                 <el-card shadow="never" class="ta-chart-card">
                     <div ref="chartRef" class="ta-chart"></div>
                 </el-card>
@@ -344,6 +391,105 @@
                     </el-timeline>
                 </el-card>
             </el-tab-pane>
+
+            <!-- ============ 流量来源（原生，吸收原「流量来源」独立页） ============ -->
+            <el-tab-pane label="流量来源" name="traffic">
+                <div v-loading="trafficLoading" class="ta-native">
+                    <el-row :gutter="12">
+                        <el-col v-for="c in trafficCards" :key="c.label" :xs="12" :sm="8" :md="6" :lg="4">
+                            <el-card shadow="never" class="ta-card">
+                                <div class="ta-card-label">{{ c.label }}</div>
+                                <div class="ta-card-value">{{ c.value }}</div>
+                                <div v-if="c.sub" class="ta-card-sub">{{ c.sub }}</div>
+                            </el-card>
+                        </el-col>
+                    </el-row>
+                    <el-radio-group v-model="trafficDim" class="ta-dim" @change="loadTraffic">
+                        <el-radio-button label="platform">平台</el-radio-button>
+                        <el-radio-button label="link">推广链接</el-radio-button>
+                        <el-radio-button label="channel">渠道</el-radio-button>
+                        <el-radio-button label="domain">域名</el-radio-button>
+                        <el-radio-button label="referer">来源网站</el-radio-button>
+                    </el-radio-group>
+                    <el-table :data="trafficRows" size="small" border :default-sort="{ prop: 'clicks', order: 'descending' }">
+                        <el-table-column prop="key" :label="trafficDimLabel" min-width="180" show-overflow-tooltip />
+                        <el-table-column prop="uv" label="访客数(UV)" width="110" />
+                        <el-table-column prop="clicks" label="访问次数" width="100" sortable />
+                        <el-table-column prop="registers" label="注册数" width="92" sortable />
+                        <el-table-column label="注册率" width="92">
+                            <template #default="{ row }">{{ row.reg_rate }}%</template>
+                        </el-table-column>
+                        <el-table-column prop="payers" label="付费人数" width="96" sortable />
+                        <el-table-column label="充值金额" width="112" sortable :sort-by="(r: any) => Number(r.recharge)">
+                            <template #default="{ row }">${{ Number(row.recharge || 0).toFixed(2) }}</template>
+                        </el-table-column>
+                        <el-table-column prop="subs" label="订阅数" width="88" />
+                    </el-table>
+                    <div class="ta-note">
+                        口径：访问按访问时间，注册按注册时间，订单按已支付；只统计本站自有域名。
+                        <b v-if="!trafficRows.length">该时间范围内没有访问数据。</b>
+                    </div>
+                </div>
+            </el-tab-pane>
+
+            <!-- ============ 域名访问（原生，吸收原「域名访问统计」独立页） ============ -->
+            <el-tab-pane label="域名访问" name="visit">
+                <div v-loading="visitLoading" class="ta-native">
+                    <el-row :gutter="12">
+                        <el-col v-for="c in visitCards" :key="c.label" :xs="12" :sm="8" :md="6" :lg="4">
+                            <el-card shadow="never" class="ta-card">
+                                <div class="ta-card-label">{{ c.label }}</div>
+                                <div class="ta-card-value">{{ c.value }}</div>
+                                <div v-if="c.sub" class="ta-card-sub">{{ c.sub }}</div>
+                            </el-card>
+                        </el-col>
+                    </el-row>
+                    <el-table :data="visitRows" size="small" border>
+                        <el-table-column prop="key" label="域名" min-width="180" />
+                        <el-table-column prop="pv" label="PV 浏览" width="110" sortable />
+                        <el-table-column prop="uv" label="UV 访客" width="110" sortable />
+                        <el-table-column prop="ip" label="独立 IP" width="110" sortable />
+                        <el-table-column prop="visit_pv" label="落地访问上报" width="130">
+                            <template #default="{ row }">{{ row.visit_pv || 0 }} 次</template>
+                        </el-table-column>
+                    </el-table>
+                    <div class="ta-note">口径：PV = 页面浏览次数，UV = 独立访客（按 vid 去重），IP = 独立出口 IP。</div>
+                </div>
+            </el-tab-pane>
+
+            <!-- ============ 代理数据（原生，吸收原「代理数据」独立页） ============ -->
+            <el-tab-pane label="代理数据" name="agent">
+                <div v-loading="agentLoading" class="ta-native">
+                    <el-row :gutter="12">
+                        <el-col v-for="c in agentCards" :key="c.label" :xs="12" :sm="8" :md="6" :lg="4">
+                            <el-card shadow="never" class="ta-card">
+                                <div class="ta-card-label">{{ c.label }}</div>
+                                <div class="ta-card-value">{{ c.value }}</div>
+                                <div v-if="c.sub" class="ta-card-sub">{{ c.sub }}</div>
+                            </el-card>
+                        </el-col>
+                    </el-row>
+                    <el-table :data="agentRows" size="small" border>
+                        <el-table-column prop="name" label="代理" min-width="150" />
+                        <el-table-column prop="agent_no" label="账号" width="110" />
+                        <el-table-column prop="parent_name" label="上级" width="120">
+                            <template #default="{ row }">{{ row.parent_name || '-' }}</template>
+                        </el-table-column>
+                        <el-table-column prop="registers" label="注册数" width="96" sortable />
+                        <el-table-column prop="payers" label="付费人数" width="96" sortable />
+                        <el-table-column label="转化率" width="96">
+                            <template #default="{ row }">{{ row.registers ? row.pay_rate + '%' : '-' }}</template>
+                        </el-table-column>
+                        <el-table-column label="充值金额" width="120" sortable :sort-by="(r: any) => Number(r.recharge)">
+                            <template #default="{ row }">${{ Number(row.recharge || 0).toFixed(2) }}</template>
+                        </el-table-column>
+                        <el-table-column prop="subs" label="订阅数" width="88" />
+                    </el-table>
+                    <div class="ta-note">
+                        口径：按会员注册时间筛选，充值/订阅只算已支付；「未归因 / 直访」是没有代理链接来的注册。
+                    </div>
+                </div>
+            </el-tab-pane>
         </el-tabs>
 
         <!-- 用户流水明细抽屉 -->
@@ -424,7 +570,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import * as echarts from 'echarts'
-import { behaviorDetail, featureStats, loginStats, overview, pageStats, paidUsers, userWallet } from '/@/api/backend/track'
+import { agentStats, behaviorDetail, featureStats, loginStats, overview, pageStats, paidUsers, sourceMix, trafficStats, userWallet, visitDomainStats } from '/@/api/backend/track'
 
 defineOptions({
     name: 'track/analysis',
@@ -485,8 +631,9 @@ const renderChart = () => {
     const dates = trend.value.map((r) => r.date)
     chart.setOption({
         tooltip: { trigger: 'axis' },
-        legend: { data: ['PV', 'UV', '注册', '登录用户'] },
-        grid: { left: 48, right: 24, top: 40, bottom: 32 },
+        // 图例固定在顶部，网格上下留足空间，避免图例与横轴日期标签在底部挤在一起
+        legend: { data: ['PV', 'UV', '注册', '登录用户'], top: 8, itemGap: 18 },
+        grid: { left: 48, right: 24, top: 64, bottom: 76, containLabel: true },
         xAxis: { type: 'category', boundaryGap: false, data: dates },
         yAxis: { type: 'value', minInterval: 1 },
         series: [
@@ -498,6 +645,81 @@ const renderChart = () => {
     })
 }
 
+/* ---------------- 来源构成（SimilarWeb 风格） ---------------- */
+type TMixRow = {
+    key: string
+    name: string
+    sessions: number
+    uv: number
+    pct: number
+    agent_sessions: number
+    own_sessions: number
+    agent_pct: number
+    own_pct: number
+}
+const mixRows = ref<TMixRow[]>([])
+const mixScope = ref<'all' | 'agent' | 'own'>('all')
+const mixLoading = ref(false)
+const mixTotals = reactive({ sessions: 0, uv: 0, agent_sessions: 0, own_sessions: 0, agent_pct: 0, own_pct: 0 })
+
+const SRC_COLOR: Record<string, string> = {
+    direct: '#2b6cf6',
+    agent: '#5b4bdb',
+    referral: '#0ea5c6',
+    organic: '#f4346c',
+    paid: '#f59e0b',
+    social: '#8b5cf6',
+    email: '#eab308',
+    display: '#10b981',
+    other: '#94a3b8',
+}
+const SRC_ICON: Record<string, string> = {
+    direct: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 3l16 8-7 1.6L10 20 4 3z"/></svg>',
+    agent: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zm7 0a3 3 0 100-6 3 3 0 000 6zM2.5 20c0-3.3 2.9-5.5 6.5-5.5s6.5 2.2 6.5 5.5H2.5zm14.2 0c-.2-2-.9-3.6-2-4.8.6-.2 1.2-.2 1.8-.2 3.3 0 6 2 6 5h-5.8z"/></svg>',
+    referral: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10.6 13.4a1 1 0 001.4 0l3.6-3.6a3.5 3.5 0 00-5-5L8.5 7a1 1 0 001.4 1.4l2.1-2.1a1.5 1.5 0 012.1 2.1l-3.6 3.6a1 1 0 000 1.4zM13.4 10.6a1 1 0 00-1.4 0l-3.6 3.6a3.5 3.5 0 005 5L15.5 17a1 1 0 00-1.4-1.4l-2.1 2.1a1.5 1.5 0 01-2.1-2.1l3.6-3.6a1 1 0 000-1.4z"/></svg>',
+    organic: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10.5 3a7.5 7.5 0 015.9 12.1l4.3 4.3-1.4 1.4-4.3-4.3A7.5 7.5 0 1110.5 3zm0 2a5.5 5.5 0 100 11 5.5 5.5 0 000-11z"/></svg>',
+    paid: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 15.5v1.2h-2v-1.2c-1.5-.3-2.6-1.2-2.9-2.6l1.9-.5c.2.8.9 1.4 2 1.4 1 0 1.6-.5 1.6-1.1 0-.7-.5-1-1.9-1.4-1.9-.5-3.3-1.2-3.3-3 0-1.5 1.1-2.5 2.6-2.8V6.3h2v1.2c1.3.2 2.2 1 2.5 2.2l-1.8.6c-.2-.7-.8-1.2-1.7-1.2-.9 0-1.5.4-1.5 1 0 .6.6.9 1.9 1.3 2 .5 3.3 1.2 3.3 3.1 0 1.6-1.2 2.7-2.8 3z"/></svg>',
+    social: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 4a3 3 0 11-1.6 5.5l-3.9 2.2a3 3 0 010 1.9l3.9 2.2A3 3 0 1112.9 18l-3.9-2.2a3 3 0 11-.2-4.7l3.9-2.2A3 3 0 0114 4z"/></svg>',
+    email: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5h18a1 1 0 011 1v12a1 1 0 01-1 1H3a1 1 0 01-1-1V6a1 1 0 011-1zm9 7.2L4.6 7H19.4L12 12.2z"/></svg>',
+    display: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 4h18a1 1 0 011 1v11a1 1 0 01-1 1h-7v2h3v2H7v-2h3v-2H3a1 1 0 01-1-1V5a1 1 0 011-1zm2 2v9h14V6H5z"/></svg>',
+    other: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 10a2 2 0 100 4 2 2 0 000-4zm6 0a2 2 0 100 4 2 2 0 000-4zm6 0a2 2 0 100 4 2 2 0 000-4z"/></svg>',
+}
+const srcColor = (k: string) => SRC_COLOR[k] || '#94a3b8'
+const srcIcon = (k: string) => SRC_ICON[k] || SRC_ICON.other
+
+const mixSessions = (r: TMixRow) =>
+    mixScope.value === 'agent' ? r.agent_sessions : mixScope.value === 'own' ? r.own_sessions : r.sessions
+const mixBase = () =>
+    mixScope.value === 'agent' ? mixTotals.agent_sessions : mixScope.value === 'own' ? mixTotals.own_sessions : mixTotals.sessions
+const mixPct = (r: TMixRow) => {
+    const base = mixBase()
+    const v = mixSessions(r)
+    const p = base > 0 ? (v / base) * 100 : 0
+    if (p > 0 && p < 0.01) return '<0.01%'
+    return (Math.round(p * 100) / 100).toFixed(2) + '%'
+}
+const mixValue = (r: TMixRow) => mixSessions(r) + ' 次'
+const mixHeight = (r: TMixRow) => {
+    const rows = mixRows.value
+    const max = Math.max(...rows.map((x) => mixSessions(x)), 1)
+    const v = mixSessions(r)
+    if (v <= 0) return 0
+    return Math.max(6, Math.round((v / max) * 160))
+}
+const loadSourceMix = async () => {
+    mixLoading.value = true
+    try {
+        const res = await sourceMix(queryBase())
+        const d = res.data || {}
+        mixRows.value = (d.rows || []).filter((r: TMixRow) => r.key !== 'other' || r.sessions > 0)
+        Object.assign(mixTotals, d.totals || {})
+    } catch (e) {
+        console.error('sourceMix 加载失败', e)
+    } finally {
+        mixLoading.value = false
+    }
+}
+
 const loadOverview = async () => {
     try {
         const res = await overview(queryBase())
@@ -507,6 +729,7 @@ const loadOverview = async () => {
         options.channels = d.options?.channels || []
         trend.value = d.trend || []
         buildCards()
+        loadSourceMix()
         await nextTick()
         renderChart()
     } catch (e) {
@@ -636,12 +859,93 @@ const goDetail = (vid: string) => {
     loadDetail(vid)
 }
 
+/* ---------------- 流量来源 / 域名访问 / 代理数据（原生，替代 iframe） ---------------- */
+const trafficDim = ref('platform')
+const trafficRows = ref<any[]>([])
+const trafficCards = ref<any[]>([])
+const trafficLoading = ref(false)
+const trafficLoaded = ref(false)
+
+const trafficDimLabel = ref('平台')
+
+const loadTraffic = async () => {
+    trafficLoading.value = true
+    try {
+        const res = await trafficStats({ ...queryBase(), dim: trafficDim.value })
+        const d = res.data || {}
+        const t = d.totals || {}
+        trafficRows.value = d.rows || []
+        trafficDimLabel.value =
+            { platform: '平台', link: '推广链接', channel: '渠道', domain: '域名', referer: '来源网站' }[trafficDim.value] ||
+            '平台'
+        trafficCards.value = [
+            { label: '访客数(UV)', value: t.uv ?? 0 },
+            { label: '访问次数', value: t.clicks ?? 0 },
+            { label: '注册数', value: t.registers ?? 0 },
+            { label: '付费人数', value: t.payers ?? 0 },
+            { label: '充值金额', value: '$' + Number(t.recharge || 0).toFixed(2) },
+        ]
+        trafficLoaded.value = true
+    } finally {
+        trafficLoading.value = false
+    }
+}
+
+const visitRows = ref<any[]>([])
+const visitCards = ref<any[]>([])
+const visitLoading = ref(false)
+const visitLoaded = ref(false)
+
+const loadVisit = async () => {
+    visitLoading.value = true
+    try {
+        const res = await visitDomainStats({ ...queryBase() })
+        const d = res.data || {}
+        const t = d.totals || {}
+        visitRows.value = d.rows || []
+        visitCards.value = [
+            { label: '涉及域名', value: t.domains ?? 0 },
+            { label: 'PV 浏览', value: t.pv ?? 0 },
+        ]
+        visitLoaded.value = true
+    } finally {
+        visitLoading.value = false
+    }
+}
+
+const agentRows = ref<any[]>([])
+const agentCards = ref<any[]>([])
+const agentLoading = ref(false)
+const agentLoaded = ref(false)
+
+const loadAgent = async () => {
+    agentLoading.value = true
+    try {
+        const res = await agentStats({ ...queryBase() })
+        const d = res.data || {}
+        const t = d.totals || {}
+        agentRows.value = d.rows || []
+        agentCards.value = [
+            { label: '代理数', value: t.agents ?? 0 },
+            { label: '注册总数', value: t.registers ?? 0 },
+            { label: '付费人数', value: t.payers ?? 0 },
+            { label: '充值金额', value: '$' + Number(t.recharge || 0).toFixed(2) },
+        ]
+        agentLoaded.value = true
+    } finally {
+        agentLoading.value = false
+    }
+}
+
 /* ---------------- Tab 切换（懒加载） ---------------- */
 const onTabChange = (name: string | number) => {
     if (name === 'page' && !pageLoaded.value) loadPage()
     if (name === 'feature' && !featureLoaded.value) loadFeature()
     if (name === 'login' && !loginLoaded.value) loadLogin()
     if (name === 'paid' && !paidLoaded.value) loadPaid()
+    if (name === 'traffic' && !trafficLoaded.value) loadTraffic()
+    if (name === 'visit' && !visitLoaded.value) loadVisit()
+    if (name === 'agent' && !agentLoaded.value) loadAgent()
 }
 
 /* ---------------- 付费用户 ---------------- */
@@ -733,6 +1037,9 @@ const onSearch = () => {
     featureLoaded.value = false
     loginLoaded.value = false
     paidLoaded.value = false
+    trafficLoaded.value = false
+    visitLoaded.value = false
+    agentLoaded.value = false
     loadOverview()
     onTabChange(tab.value)
 }
@@ -764,6 +1071,49 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 .ta-box {
+    .ta-select-empty {
+        padding: 10px 12px;
+        font-size: 12px;
+        line-height: 1.6;
+        color: var(--el-text-color-secondary);
+        max-width: 260px;
+        white-space: normal;
+    }
+
+    .ta-native {
+        .ta-dim {
+            margin: 12px 0 10px;
+        }
+        .ta-note {
+            margin-top: 10px;
+            font-size: 12px;
+            line-height: 1.7;
+            color: var(--el-text-color-secondary);
+        }
+    }
+
+    .ta-legacy {
+        .ta-legacy-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 6px 10px;
+            margin-bottom: 8px;
+            font-size: 12px;
+            color: var(--el-text-color-secondary);
+            background: var(--el-fill-color-lighter);
+            border-radius: 4px;
+        }
+
+        .ta-legacy-frame {
+            width: 100%;
+            height: calc(100vh - 300px);
+            min-height: 620px;
+            background: #fff;
+            border: 0;
+        }
+    }
     .ta-filter {
         padding-bottom: 4px;
         margin-bottom: 8px;
@@ -846,5 +1196,114 @@ onBeforeUnmount(() => {
             margin-bottom: 12px;
         }
     }
+}
+/* ---------------- 来源构成（SimilarWeb 风格柱子） ---------------- */
+.ta-src-card {
+    margin-top: 12px;
+}
+.ta-src-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.ta-src-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--el-text-color-primary);
+}
+.ta-src-desc {
+    margin-left: 8px;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+}
+.ta-src-sum {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 6px;
+    font-size: 13px;
+    color: var(--el-text-color-regular);
+}
+.ta-src-sum b {
+    font-size: 15px;
+    color: var(--el-text-color-primary);
+}
+.ta-src-tag {
+    padding: 2px 10px;
+    border-radius: 10px;
+    font-size: 12px;
+    background: var(--el-fill-color-light);
+}
+.ta-src-tag.is-agent {
+    color: #5b4bdb;
+    background: rgba(91, 75, 219, 0.1);
+}
+.ta-src-tag.is-own {
+    color: #0ea5c6;
+    background: rgba(14, 165, 198, 0.1);
+}
+.ta-src-tip {
+    font-size: 12px;
+    color: var(--el-text-color-placeholder);
+}
+.ta-src-bars {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-around;
+    gap: 8px;
+    min-height: 250px;
+    padding: 18px 4px 4px;
+}
+.ta-src-col {
+    flex: 1 1 0;
+    min-width: 60px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+}
+.ta-src-pct {
+    font-size: 15px;
+    font-weight: 700;
+    margin-bottom: 6px;
+    white-space: nowrap;
+}
+.ta-src-track {
+    width: 100%;
+    max-width: 84px;
+    height: 160px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.ta-src-bar {
+    width: 100%;
+    border-radius: 6px 6px 2px 2px;
+    transition: height 0.35s ease;
+}
+.ta-src-ico {
+    width: 22px;
+    height: 22px;
+    margin-top: 10px;
+}
+.ta-src-ico :deep(svg) {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+.ta-src-name {
+    margin-top: 4px;
+    font-size: 13px;
+    color: var(--el-text-color-regular);
+    text-align: center;
+    line-height: 1.3;
+}
+.ta-src-val {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--el-text-color-placeholder);
 }
 </style>
