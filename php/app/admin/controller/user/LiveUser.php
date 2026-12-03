@@ -244,7 +244,8 @@ class LiveUser extends Backend
 
         // 像素名映射：reg_px 存的是 lp_promo_pixel.id 或像素ID字符串，两种都映射一份（仅用于悬浮明细展示）
         $pixelNames = [];
-        foreach (Db::connect('live_mysql')->table('lp_promo_pixel')->field('id,pixel_id,name')->select()->toArray() as $p) {
+        $domainNames = [];
+        foreach (Db::connect('live_mysql')->table('lp_promo_pixel')->field('id,pixel_id,name,domains')->order('id', 'desc')->select()->toArray() as $p) {
             $pn = trim((string) $p['name']);
             if ($pn === '') {
                 continue;
@@ -252,6 +253,13 @@ class LiveUser extends Backend
             $pixelNames[(string) $p['id']] = $pn;
             if ((string) $p['pixel_id'] !== '') {
                 $pixelNames[(string) $p['pixel_id']] = $pn;
+            }
+            // 域名兜底：reg_px 存的是手工标签（如 facebook）时，用域名反查渠道名
+            foreach (preg_split('/[,\s]+/', (string) ($p['domains'] ?? '')) ?: [] as $d) {
+                $d = strtolower(trim((string) $d));
+                if ($d !== '' && !isset($domainNames[$d])) {
+                    $domainNames[$d] = $pn;
+                }
             }
         }
 
@@ -347,14 +355,22 @@ class LiveUser extends Backend
 
             // 注册渠道 = 渠道名称 + 推广域名
             // 渠道名称取注册时的快照，渠道配置被改名/删除后历史会员归属不再变化
-            $pxKey    = (string) ($row['reg_px'] ?? '');
+            $pxKey    = trim((string) ($row['reg_px'] ?? ''));
             $pxName   = ($pxKey !== '' && isset($pixelNames[$pxKey])) ? $pixelNames[$pxKey] : '';
-            $snapName = (string) ($row['reg_channel_name'] ?? '');
-            $channelName = $snapName !== '' ? $snapName : ($regLink !== '' ? $regLink : ($pxName !== '' ? $pxName : $regChannel));
+            $snapName = trim((string) ($row['reg_channel_name'] ?? ''));
+            $snapName = ($snapName === $pxKey || preg_match('/^[0-9]+$/', $snapName) === 1) ? '' : $snapName;
+            $domainName = ($regDomain !== '') ? ($domainNames[strtolower($regDomain)] ?? '') : '';
+            $channelName = $pxName !== '' ? $pxName
+                : ($snapName !== '' ? $snapName
+                : ($regLink !== '' ? $regLink
+                : ($domainName !== '' ? $domainName : $regChannel)));
             $chParts = [];
             if ($channelName !== '') { $chParts[] = $channelName; }
             if ($regDomain !== '') { $chParts[] = $regDomain; }
             $row['reg_channel_label'] = implode(' · ', $chParts);
+            $row['reg_channel_name_show'] = $channelName;
+            $row['reg_channel_px'] = $pxKey;
+            $row['reg_channel_matched'] = ($pxName !== '' || $snapName !== '' || $domainName !== '') ? 1 : 0;
 
             // 悬浮明细
             $detail = [];
@@ -363,6 +379,8 @@ class LiveUser extends Backend
             if ($regChannel !== '')  { $detail[] = '渠道：' . $regChannel; }
             if ($pxName !== '')      { $detail[] = '像素：' . $pxName; }
             elseif ($pxKey !== '')   { $detail[] = '像素：' . $pxKey; }
+            if ($snapName !== '' && $snapName !== $channelName) { $detail[] = '注册时名称：' . $snapName; }
+            if ($pxName === '' && $snapName === '' && $domainName === '' && $pxKey !== '') { $detail[] = '提示：px=' . $pxKey . ' 未在「推广与像素」找到对应渠道'; }
             if ($regLink !== '')     { $detail[] = '推广链接：' . $regLink; }
             $row['reg_source_detail'] = implode("\n", $detail);
 
