@@ -21,8 +21,26 @@ class Index extends Backend
      * @return void
      * @throws Throwable
      */
+    /**
+     * 给已登录的后台会话补发 iframe 飘页 Cookie。
+     * 部分浏览器/隐私模式会在 iframe 请求里丢掉 Referer，FloatAuth 只有 Referer 判据时会 404，
+     * 这里在初始化接口上顺手把 admin_float_key 种进 Cookie，飘页即可免鉴权打开。
+     */
+    private function stampFloatCookie(): void
+    {
+        $secret = trim((string) env('ADMIN_FLOAT_KEY', ''));
+        if ($secret === '') {
+            return;
+        }
+        if ((string) $this->request->cookie('admin_float_key') === $secret) {
+            return;
+        }
+        header('Set-Cookie: admin_float_key=' . rawurlencode($secret) . '; Path=/admin/; Max-Age=86400; HttpOnly; SameSite=Lax');
+    }
+
     public function index(): void
     {
+        $this->stampFloatCookie();
         $adminInfo          = $this->auth->getInfo();
         $adminInfo['super'] = $this->auth->isSuperAdmin();
         unset($adminInfo['token'], $adminInfo['refresh_token']);
