@@ -38,6 +38,32 @@ class Index extends Backend
         header('Set-Cookie: admin_float_key=' . rawurlencode($secret) . '; Path=/admin/; Max-Age=86400; HttpOnly; SameSite=Lax');
     }
 
+    /**
+     * 给 iframe 型菜单的地址补上 _key。
+     * iframe 子请求常常既没有 Referer 也没有 admin_float_key Cookie，只靠这两条判据会 404；
+     * 菜单地址自带 _key 后，飘页在任意浏览器/隐私模式下都能打开。
+     */
+    private function signIframeMenus(array $menus): array
+    {
+        $secret = trim((string) env('ADMIN_FLOAT_KEY', ''));
+        if ($secret === '') {
+            return $menus;
+        }
+        foreach ($menus as &$menu) {
+            if (isset($menu['children']) && is_array($menu['children'])) {
+                $menu['children'] = $this->signIframeMenus($menu['children']);
+            }
+            if (($menu['menu_type'] ?? '') === 'iframe') {
+                $url = (string) ($menu['url'] ?? '');
+                if (substr($url, 0, 7) === '/admin/' && !str_contains($url, '_key=')) {
+                    $menu['url'] = $url . (str_contains($url, '?') ? '&' : '?') . '_key=' . rawurlencode($secret);
+                }
+            }
+        }
+        unset($menu);
+        return $menus;
+    }
+
     public function index(): void
     {
         $this->stampFloatCookie();
@@ -45,7 +71,7 @@ class Index extends Backend
         $adminInfo['super'] = $this->auth->isSuperAdmin();
         unset($adminInfo['token'], $adminInfo['refresh_token']);
 
-        $menus = $this->auth->getMenus();
+        $menus = $this->signIframeMenus($this->auth->getMenus());
         if (!$menus) {
             $this->error(__('No background menu, please contact super administrator!'));
         }

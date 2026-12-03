@@ -4078,7 +4078,7 @@
  "php/app/admin/common.php": "35b57da161ba58beb74ac7d4152f21855e0b1eb7",
  "php/app/admin/controller/Ajax.php": "91a6e96b3b4807a4c8ad1c2e79637244e9246e48",
  "php/app/admin/controller/Dashboard.php": "6c2d3aabbb4f3ff70fdc019ab7e4f03ddf4b2b88",
- "php/app/admin/controller/Index.php": "7565999a5ae40474deb6e5781a7ad72abf3d8b00",
+ "php/app/admin/controller/Index.php": "f075855beac72d129a4a4ec4080f5c72c37fa2a8",
  "php/app/admin/controller/Module.php": "2ee8e889757d50f51cd855ea78d9379cd9e3ccd9",
  "php/app/admin/controller/ai/Content.php": "a246dd80ecc3a8efb669c242b2a24fa6b233153c",
  "php/app/admin/controller/ai/Media.php": "5d4ceb3555ddf2d984dbe498e03fb0940a9f7c43",
