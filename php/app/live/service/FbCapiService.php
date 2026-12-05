@@ -42,7 +42,7 @@ final class FbCapiService
      *   domain    来源域名（用于按域名匹配像素）
      *   event_id  与浏览器端相同的去重ID
      *   value/currency  金额（充值/订阅）
-     *   test_code 测试事件编码（可选，优先用像素自己配置的）
+     *   test_code 测试事件编码（可选，只认显式传入；像素上的测试码仅给后台「测试回传」用）
      */
     public static function send(string $key, array $ctx = []): bool
     {
@@ -96,8 +96,10 @@ final class FbCapiService
 
         $payload = ['data' => [$event]];
 
-        // 测试事件编码：填了之后只进 Events Manager 的「测试事件」面板，可实时验证回传
-        $testCode = trim((string) ($ctx['test_code'] ?? ($pixel['test_code'] ?? '')));
+        // 测试事件编码：只认调用方显式传入的值。
+        // 像素的 test_code 只给后台「测试回传」(probe) 用，业务事件绝不能带，
+        // 否则 Facebook 会把注册/购物当测试流量收下，广告户转化事件永远不激活。
+        $testCode = trim((string) ($ctx['test_code'] ?? ''));
         if ($testCode !== '') {
             $payload['test_event_code'] = $testCode;
         }
@@ -200,47 +202,112 @@ final class FbCapiService
     }
 
     /**
-     * 选像素：优先访客绑定的 ?px=，其次按来源域名匹配生效域名
+     * 选像素：优先访客绑定的 ?px=，其次按来源域名匹配生效域名，
+     * 都没命中时兜底到「出现次数最多的 pixel_id」那一组，避免无归因订单彻底丢回传
      */
     private static function resolvePixel(string $px, string $domain): ?array
     {
+        $rows   = self::pixels();
         $px     = trim($px);
-        $domain = strtolower(trim($domain));
+        $domain = self::normHost($domain);
 
-        foreach (self::pixels() as $row) {
-            if ($px !== '') {
-                if ((string) $row['id'] === $px || (string) $row['pixel_id'] === $px) {
-                    return $row;
+        // ?px= 可能是渠道名之类的脏值（线上 reg_px 存过 "facebook"），
+        // 既不是纯数字、也不等于任何 pixel_id 时当空处理，继续走域名匹配，
+        // 不能因为一个脏值让整条回传链路放弃。
+        if ($px !== '' && !ctype_digit($px)) {
+            $isPixelId = false;
+            foreach ($rows as $row) {
+                if ((string) ($row['pixel_id'] ?? '') === $px) {
+                    $isPixelId = true;
+                    break;
                 }
-                continue;
             }
-            if ($domain === '') {
-                continue;
+            if (!$isPixelId) {
+                $px = '';
             }
-            foreach (preg_split('/[\s,;]+/', (string) $row['domains']) ?: [] as $d) {
-                $d = strtolower(trim($d));
-                if ($d === '') {
-                    continue;
-                }
-                if ($d === $domain) {
-                    return $row;
-                }
-                if ($d[0] === '*' && substr($domain, -(strlen($d) - 1)) === substr($d, 1)) {
+        }
+
+        // 1) px 精确匹配（后台行 id 或像素 ID）
+        if ($px !== '') {
+            foreach ($rows as $row) {
+                if ((string) $row['id'] === $px || (string) ($row['pixel_id'] ?? '') === $px) {
                     return $row;
                 }
             }
         }
-        // 老用户 / 无归因（reg_px 与 reg_domain 都为空）：站点只有一个启用像素时直接用它，
-        // 否则购物与订阅会完全丢回传（注册走浏览器端，所以只有注册能看到）。
-        $rows = self::pixels();
-        $ids  = array_values(array_unique(array_map(
-            static fn(array $r): string => (string) ($r['pixel_id'] ?? ''),
-            $rows
-        )));
-        if (count($ids) === 1 && $rows !== []) {
-            return $rows[0];
+
+        // 2) 来源域名匹配（忽略大小写与 www. 前缀，保留 * 通配）
+        if ($domain !== '') {
+            foreach ($rows as $row) {
+                foreach (preg_split('/[\s,;]+/', (string) ($row['domains'] ?? '')) ?: [] as $d) {
+                    $d = trim($d);
+                    if ($d === '') {
+                        continue;
+                    }
+                    if ($d[0] === '*') {
+                        $base = self::normHost(substr($d, 1));   // *.example.com → example.com
+                        if ($base !== '' && ($domain === $base || str_ends_with($domain, '.' . $base))) {
+                            return $row;
+                        }
+                        continue;
+                    }
+                    if (self::normHost($d) === $domain) {
+                        return $row;
+                    }
+                }
+            }
+        }
+
+        // 3) 兜底：线上 29 条启用行分属 6 个 pixel_id，「全站唯一像素」这条老兜底等于直接放弃。
+        //    改成选「同一 pixel_id 出现次数最多」的那一组（并列时 sort / id 升序取第一条），
+        //    且该行必须同时配了 pixel_id 与 capi_token，否则发了也是白丢。
+        $usable = [];
+        $counts = [];
+        foreach ($rows as $row) {
+            $pid = trim((string) ($row['pixel_id'] ?? ''));
+            if ($pid === '' || trim((string) ($row['capi_token'] ?? '')) === '') {
+                continue;
+            }
+            $usable[] = $row;
+            $counts[$pid] = ($counts[$pid] ?? 0) + 1;
+        }
+        if ($usable === []) {
+            return null;
+        }
+        $bestPid  = '';
+        $bestHits = 0;
+        foreach ($counts as $pid => $hits) {
+            if ($hits > $bestHits) {
+                $bestHits = $hits;
+                $bestPid  = (string) $pid;
+            }
+        }
+        usort($usable, static function (array $a, array $b): int {
+            return [(int) ($a['sort'] ?? 0), (int) ($a['id'] ?? 0)]
+                <=> [(int) ($b['sort'] ?? 0), (int) ($b['id'] ?? 0)];
+        });
+        foreach ($usable as $row) {
+            if ((string) ($row['pixel_id'] ?? '') !== $bestPid) {
+                continue;
+            }
+            Log::info('[capi] 兜底像素 pixel=' . $bestPid . ' px=' . $px . ' domain=' . $domain);
+            return $row;
         }
         return null;
+    }
+
+    /** 域名归一化：去协议/路径、转小写、去首尾点（通配 *.xx 去 * 后剩 .xx）、去 www. 前缀，便于两侧对称比较 */
+    private static function normHost(string $host): string
+    {
+        $host = strtolower(trim($host));
+        if (str_contains($host, '//')) {
+            $host = (string) (parse_url($host, PHP_URL_HOST) ?? '');
+        }
+        $host = trim($host, '.');
+        if (str_starts_with($host, 'www.')) {
+            $host = substr($host, 4);
+        }
+        return $host;
     }
 
     /** 启用中的 Facebook 像素 */

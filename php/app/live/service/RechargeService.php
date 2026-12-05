@@ -266,6 +266,12 @@ final class RechargeService
             $db->rollback();
             throw $e;
         }
+
+        // 人工审核单与网关单 / 链上单同一口径回传：commit 之后再补发购物或订阅事件，
+        // 否则 USDT 这类人工审核单永远不会进广告户的转化事件。
+        // sendCapiForOrder() 内部已 try/catch，回传失败不影响入账。
+        $order['status'] = 1;
+        $this->sendCapiForOrder($order);
     }
 
     /**

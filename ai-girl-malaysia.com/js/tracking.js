@@ -2,13 +2,15 @@
  * 全站追踪与客服（各页面 <head> 引入）
  *
  * 1) 像素：从后台「营销推广」拉配置，动态注入多条像素（Meta / TikTok / Google / 自定义代码，条数不限）
- *    每条像素可单独设置要接收的事件、生效的推广域名、以及测试回调编码
+ *    每条像素可单独设置要接收的事件与生效的推广域名（像素上的测试码只给后台「测试回传」用，前端不带）
  * 2) 转化事件：window.SugusTrack.event('register'|'recharge'|'subscribe', {value, currency})
  * 3) 客服：右下角悬浮按钮 + 统一客服弹窗；页面里原有的 Contact Us 入口改为打开同一个弹窗
  * 4) 渠道点击会回写计数（后台「客服渠道」列表可看）
  *
  * 配置来源：GET /api/v1/site/config（后台保存后 60 秒内生效，无需重新发版）
  * 全部逻辑都做了降级：拿不到配置、脚本被拦截、接口报错都不影响页面本身。
+ *
+ * @version 20261205capi1 业务事件不再携带 test_event_code，避免被 Facebook 当测试流量
  */
 (function () {
   'use strict'
@@ -583,7 +585,6 @@
         for (var e = 0; e < addEvts.length; e++) {
           if (prev.events.indexOf(addEvts[e]) < 0) prev.events.push(addEvts[e])
         }
-        if (!prev.test) prev.test = String(it.test || '').trim()
         continue
       }
 
@@ -608,8 +609,7 @@
 
       targets.push({
         platform: platform,
-        events: (it.events && it.events.length) ? it.events.slice() : ALL_EVENTS.slice(),
-        test: String(it.test || '').trim()
+        events: (it.events && it.events.length) ? it.events.slice() : ALL_EVENTS.slice()
       })
       if (dk) seen[dk] = targets.length - 1
     }
@@ -642,7 +642,8 @@
 
   /**
    * 实际上报：只发给「事件选择里勾了这个事件」的像素
-   * 带测试回调编码的像素会把测试标记一起发出去，方便在广告后台「测试事件」面板验证
+   * 浏览器端不再带 test_event_code：像素上的测试码只给后台「测试回传」用，
+   * 业务事件一旦带上测试码，Facebook 会按测试流量收下，广告户转化永远不激活。
    */
   function dispatchEvent(name, params, eventId) {
     if (!eventEnabled(name)) return
@@ -661,12 +662,11 @@
       var evt = map[name]
       // eventID 与服务端 CAPI 回传用同一个值，FB 会自动去重，不会重复计数
       var fbOpt = {}
-      if (t.test) fbOpt.test_event_code = t.test
       if (eid) fbOpt.eventID = eid
       var ttOpt = {}
       if (eid) ttOpt.event_id = eid
       try {
-        if (t.platform === 'facebook' && window.fbq) window.fbq('track', evt, payload, (t.test || eid) ? fbOpt : undefined)
+        if (t.platform === 'facebook' && window.fbq) window.fbq('track', evt, payload, eid ? fbOpt : undefined)
         else if (t.platform === 'tiktok' && window.ttq) window.ttq.track(evt, payload, eid ? ttOpt : undefined)
         else if (t.platform === 'google' && window.gtag) window.gtag('event', evt, payload)
       } catch (e) {}
