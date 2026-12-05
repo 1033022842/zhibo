@@ -1253,6 +1253,8 @@ kisss.ai _dmarc              TXT   v=DMARC1; p=none
 4. **客户侧先核对**：目标邮箱是否已注册、注册方式是否 email、`status` 是否 1；找回密码只有满足条件才发码。
 5. 可选优化：DKIM 换 2048-bit；主题带上品牌（现在是通用「直播平台 - 注册验证码」，容易进推广箱）。
 
+> 上游已改：注册码模板的完整 HTML + `AltBody` + `send()` 返回值检查已提交 `2aa0627e`（`php/app/live/service/EmailVerifyService.php`）；kiss 因 `sync_php=False` 需手工补丁，补完 `php -l` + 发一封实测即可。
+
 ### 16.5 复测方法（无需登录服务器）
 
 ```bash
