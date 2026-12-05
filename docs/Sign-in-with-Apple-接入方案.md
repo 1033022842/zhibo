@@ -1,8 +1,10 @@
 # Sign in with Apple 接入方案（kiss / kisss.ai）
 
+> **品牌更名记录**：原 `kelymi`（`kelymi.autos`）站已于 2026-12-03 更名为 **chinoir**（`chinoir.life`）。本文档已同步替换品牌名；`kelymi-live.b-cdn.net` / `kelymi-media.b-cdn.net` 是 Bunny 的 Pull Zone 名，不能改名，故保持原样。
+
 > 目标：在网页登录页新增「Sign in with Apple」，iOS 用户在 Safari 中点击后走苹果系统授权面板（Face ID / 密码），一键完成登录。
 > 适用：**纯网页项目**（当前没有 App）。
-> 站点：`kisss.ai`；后续可复制到 sugus / heygirl / kelymi（每站需各自的 Services ID 与回调）。
+> 站点：`kisss.ai`；后续可复制到 sugus / heygirl / chinoir（每站需各自的 Services ID 与回调）。
 
 ---
 
@@ -137,7 +139,7 @@
 3. **`client_secret` 过期**：最长 6 个月。建议代码每次请求现签，避免到期后登录突然全挂。
 4. **中继邮箱**：`@privaterelay.appleid.com` 只能由苹果转发，我方不能主动发信；密码找回等邮件链路不受影响（用户会收到苹果转发），但我们不能把它当作可主动投递的邮箱使用。
 5. **账号合并策略**：Apple 返回的邮箱可能与用户已注册邮箱相同，不要自动合并（现有代码已明确「不根据社交邮箱自动合并已有账号」），保持一致。
-6. **多站复用**：Services ID 与回调与域名绑定，sugus / heygirl / kelymi 必须各自创建 Services ID，不能共用 kiss 的。
+6. **多站复用**：Services ID 与回调与域名绑定，sugus / heygirl / chinoir 必须各自创建 Services ID，不能共用 kiss 的。
 
 ---
 
@@ -149,6 +151,6 @@
 | B | 服务端：config + apple provider + client_secret 签名 + id_token 校验 + POST 回调路由 | A 的 Services ID/Key |
 | C | 前端：按钮图标与规范样式 + 版本号 | B |
 | D | 部署 kiss 并联调（Safari 桌面 / iOS） | A、B、C |
-| E | 复制到 sugus / heygirl / kelymi | D 验证通过后 |
+| E | 复制到 sugus / heygirl / chinoir | D 验证通过后 |
 
 > 无 App 的情况下，这是网页端唯一能做到「系统级一键（Face ID）」的方案；成本主要在苹果账号资质和证书，不在代码量。

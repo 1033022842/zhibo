@@ -165,6 +165,22 @@ final class SocialLoginService
             && ($parts['path'] ?? '') === '/api/live/socialCallback/' . $provider;
     }
 
+    /**
+     * 主域登录页：取 redirect_uris 的第一条，即 Google / Discord 控制台里登记的那个域名。
+     * 推广域没有登记回调时，前端整页交接到这里完成登录（OAuth 是弹窗 + 同源 localStorage 回传，
+     * 跨域无法回传，所以只能整页跳，不能只在接口层换域名）。
+     */
+    public static function canonicalLoginUrl(string $provider): string
+    {
+        foreach (self::redirectUris($provider) as $uri) {
+            $host = (string) parse_url($uri, PHP_URL_HOST);
+            if ($host !== '') {
+                return 'https://' . strtolower($host) . '/ai/Login.html';
+            }
+        }
+        return '';
+    }
+
     public static function safeReturn(string $path): string
     {
         if (strlen($path) > 1500 || preg_match('/[\x00-\x20\\\\]/', $path)

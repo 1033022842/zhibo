@@ -1,5 +1,7 @@
 # 同步范围审查（只读证据，未执行同步）
 
+> **品牌更名记录**：原 `kelymi`（`kelymi.autos`）站已于 2026-12-03 更名为 **chinoir**（`chinoir.life`）。本文档已同步替换品牌名；`kelymi-live.b-cdn.net` / `kelymi-media.b-cdn.net` 是 Bunny 的 Pull Zone 名，不能改名，故保持原样。
+
 Source: `.zcode/sync_clients.py`（649 行）与 `docs/多客户同步SOP.md`。以下为 createCharacter 八屏改造的发布边界结论，供 lead/前端/后端核对，不代表已发布。
 
 ## 1. 静态文件：新文件放哪才会被同步
@@ -25,7 +27,7 @@ Source: `.zcode/sync_clients.py`（649 行）与 `docs/多客户同步SOP.md`。
 
 ## 2. PHP：只有 heygirl / sugus 吃同步
 
-- `sync_php` 仅 heygirl（行 47-48）与 sugus（行 83-84）为 `True`；kelymi、kiss 未配置，默认 `False`（行 458）。
+- `sync_php` 仅 heygirl（行 47-48）与 sugus（行 83-84）为 `True`；chinoir、kiss 未配置，默认 `False`（行 458）。
 - 未开 `sync_php` 的客户：PHP 变更被跳过并打印数量，**必须按 SOP 单独核验/人工处理**（行 461-464）。
 - heygirl 有 `exclude_php: ["php/config/skytrade.php"]`（行 52），且 `exclude` 掉 privacy/terms（行 62-65）。
 - kiss 额外 exclude `face_swap.html/js`、privacy、terms（行 118-123）。
@@ -41,14 +43,14 @@ Source: `.zcode/sync_clients.py`（649 行）与 `docs/多客户同步SOP.md`。
 
 - 源头工作区 `ai-girl-malaysia.com` 必须干净：任何未提交改动直接 `sys.exit`（行 403-406）。
 - 变更集来自 `git ls-tree HEAD` 的 blob 快照（行 131-158）；未跟踪文件不会被推。
-- 客户仓库会在同步后跟进提交/推送（SOP 行 71），`repo` 指向 heygirl/kelymi/kiss 本地仓库。
+- 客户仓库会在同步后跟进提交/推送（SOP 行 71），`repo` 指向 heygirl/chinoir/kiss 本地仓库。
 - `--dry-run` 只打印，不推送（行 467-471）；但仍会做 preflight 自检。
 - `--init-snapshot` 只记快照不推送，误用会让服务器永久停在旧版（SOP 行 127）。
 
 ## 4. 对本次改造的可操作结论
 
 1. 前端新文件：`createCharacter.html`（根，OK）、`js/*.js`（OK）、`js/*.css`（OK，本次 v8 CSS 即在此）、`assets/*.css`（OK）、`assets/create/*`（OK）。
-2. 后端新文件：`php/app/live/service/CharacterFields.php`（未跟踪，需先提交；`php/app/**` 在 PHP 白名单内，heygirl/sugus 会推，kelymi/kiss 不会）。
+2. 后端新文件：`php/app/live/service/CharacterFields.php`（未跟踪，需先提交；`php/app/**` 在 PHP 白名单内，heygirl/sugus 会推，chinoir/kiss 不会）。
 3. 素材：不要放站点根 `images/`、`css/`、`createCharacter_files/`。
-4. 四站验收顺序：静态 blob 校验 → heygirl/sugus PHP reload 后接口 → kelymi/kiss 单独确认 PHP 是否人工部署。
+4. 四站验收顺序：静态 blob 校验 → heygirl/sugus PHP reload 后接口 → chinoir/kiss 单独确认 PHP 是否人工部署。
 5. 无明确 Git 提交/推送指令时，本次只交可审查 diff 与本地验收；不运行任何会隐式 push 的同步。

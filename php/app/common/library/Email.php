@@ -21,6 +21,14 @@ use PHPMailer\PHPMailer\PHPMailer;
  *   RESEND_API_KEY = re_xxxxxxxx
  *   RESEND_FROM = Kisss <onboarding@resend.dev>   ; 或验证过域名的 noreply@kisss.ai
  *   RESEND_FROM_NAME = Kisss
+ *
+ * 【内部中继（Relay）兜底】
+ * Resend 未验证域名时只能发给账号本人，无法给真实用户发信；若本机又封 SMTP 端口，
+ * 可在 .env 配置 DRIVER=relay 指向另一台能出站 SMTP 的站点上的 /mail_relay.php：
+ *   DRIVER = relay
+ *   RELAY_URL = https://heygirl.live/mail_relay.php
+ *   RELAY_SECRET = <与中继端 .mail_relay.php 的 secret 一致>
+ *   RELAY_FROM_NAME = Kisss
  */
 class Email extends PHPMailer
 {
@@ -36,6 +44,12 @@ class Email extends PHPMailer
     /** API 模式下的发件人 */
     private string $apiFrom = '';
     private string $apiFromName = '';
+
+    /** 内部中继模式 */
+    private bool $relayMode = false;
+    private string $relayUrl = '';
+    private string $relaySecret = '';
+    private string $relayFromName = '';
 
     /**
      * 默认配置
@@ -66,6 +80,11 @@ class Email extends PHPMailer
 
         // ── API 邮件优先：配了 Key 就不走 SMTP（机房封端口时唯一可行方案）──
         if ($this->initApiMailer()) {
+            return;
+        }
+
+        // ── 内部中继：本机封 SMTP 且暂无可用 API 发信时，转发到能出站 SMTP 的站点 ──
+        if ($this->initRelayMailer()) {
             return;
         }
 
@@ -129,10 +148,36 @@ class Email extends PHPMailer
     }
 
     /**
-     * 发送：API 模式走 HTTPS，否则沿用 PHPMailer SMTP。
+     * 初始化内部中继发信。返回 true 表示已切换为中继模式。
+     */
+    private function initRelayMailer(): bool
+    {
+        $driver = strtolower(trim((string) env('mail.driver', '')));
+        if ($driver !== 'relay') {
+            return false;
+        }
+        $url    = trim((string) env('mail.relay_url', ''));
+        $secret = trim((string) env('mail.relay_secret', ''));
+        if ($url === '' || $secret === '' || !preg_match('#^https?://#i', $url)) {
+            return false;
+        }
+
+        $this->relayMode     = true;
+        $this->relayUrl      = $url;
+        $this->relaySecret   = $secret;
+        $this->relayFromName = mb_substr(trim((string) env('mail.relay_from_name', '')), 0, 64);
+        $this->configured    = true;
+        return true;
+    }
+
+    /**
+     * 发送：API 模式走 HTTPS，中继模式走 HTTPS 中继，否则沿用 PHPMailer SMTP。
      */
     public function send(): bool
     {
+        if ($this->relayMode) {
+            return $this->sendViaRelay();
+        }
         if (!$this->apiMode) {
             return parent::send();
         }
@@ -192,16 +237,92 @@ class Email extends PHPMailer
         }
     }
 
+    /**
+     * 经内部中继（HTTPS）发信，适用于本机 25/465/587 全被封的机房。
+     */
+    private function sendViaRelay(): bool
+    {
+        $to = [];
+        foreach ($this->getToAddresses() as $addr) {
+            $to[] = $addr[0];
+        }
+        if (!$to) {
+            $this->ErrorInfo = 'No recipient';
+            return false;
+        }
+
+        $body = (string) $this->Body;
+        $isHtml = $this->ContentType === 'text/html' || stripos($body, '<') !== false;
+        $payload = [
+            'to'      => $to,
+            'subject' => (string) $this->Subject,
+        ];
+        if ($this->relayFromName !== '') {
+            $payload['from_name'] = $this->relayFromName;
+        }
+        if ($isHtml) {
+            $payload['html'] = $body;
+            $text = (string) $this->AltBody;
+            if ($text !== '') {
+                $payload['text'] = $text;
+            }
+        } else {
+            $payload['text'] = $body !== '' ? $body : (string) $this->AltBody;
+        }
+
+        $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($json === false) {
+            $this->ErrorInfo = 'Relay payload encode failed';
+            return false;
+        }
+        $ts  = (string) time();
+        $sig = hash_hmac('sha256', $ts . "\n" . $json, $this->relaySecret);
+
+        try {
+            $client = new \GuzzleHttp\Client([
+                'timeout'         => 20,
+                'connect_timeout' => 8,
+                'http_errors'     => false,
+                'allow_redirects' => false,
+            ]);
+            $resp = $client->post($this->relayUrl, [
+                'headers' => [
+                    'Content-Type'  => 'application/json',
+                    'X-Timestamp'   => $ts,
+                    'X-Signature'   => $sig,
+                ],
+                'body' => $json,
+            ]);
+            $code = $resp->getStatusCode();
+            if ($code >= 200 && $code < 300) {
+                return true;
+            }
+            $this->ErrorInfo = 'Relay HTTP ' . $code . ': ' . substr((string) $resp->getBody(), 0, 300);
+            \think\facade\Log::error('mail relay send failed: ' . $this->ErrorInfo);
+            return false;
+        } catch (Throwable $e) {
+            $this->ErrorInfo = 'Relay exception: ' . $e->getMessage();
+            \think\facade\Log::error('mail relay send exception: ' . $e->getMessage());
+            return false;
+        }
+    }
+
     /** 是否为 API 模式（便于后台/自检判断） */
     public function isApiMode(): bool
     {
         return $this->apiMode;
     }
 
+    /** 是否为内部中继模式 */
+    public function isRelayMode(): bool
+    {
+        return $this->relayMode;
+    }
+
     public function setSubject($subject): void
     {
-        // API 模式下服务端按 UTF-8 原样发送，不能再做 MIME 编码（否则收件人看到 =?utf-8?B?..?=）
-        if ($this->apiMode) {
+        // API / 中继模式下按 UTF-8 原样传递，由下游负责 MIME 编码（否则收件人看到 =?utf-8?B?..?=）
+        if ($this->apiMode || $this->relayMode) {
             $this->Subject = (string) $subject;
             return;
         }

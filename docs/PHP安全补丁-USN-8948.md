@@ -1,7 +1,9 @@
 # PHP Critical RCE 修补记录（USN-8948-1 / USN-8948-2）
 
+> **品牌更名记录**：原 `kelymi`（`kelymi.autos`）站已于 2026-12-03 更名为 **chinoir**（`chinoir.life`）。本文档已同步替换品牌名；`kelymi-live.b-cdn.net` / `kelymi-media.b-cdn.net` 是 Bunny 的 Pull Zone 名，不能改名，故保持原样。
+
 > 执行日期：2026-10-22
-> 影响：sugus / heygirl / kisss / kelymi 四站全部
+> 影响：sugus / heygirl / kisss / chinoir 四站全部
 
 ## 一、漏洞
 
@@ -20,7 +22,7 @@ Ubuntu 于 2026-10-21 发布 **USN-8948-1 / USN-8948-2**，两个 CVE 均为 **C
 
 | 发行版 | 站点 | 修复版本 |
 |---|---|---|
-| Ubuntu 24.04 noble | sugus / heygirl / kelymi | `8.3.6-0ubuntu0.24.04.13` |
+| Ubuntu 24.04 noble | sugus / heygirl / chinoir | `8.3.6-0ubuntu0.24.04.13` |
 | ondrej PPA (jammy) | kisss | `8.3.36`（PPA 后缀 `8.3.36-1+...`；sury 源 `8.3.36-1+0~20261021.88+...`）|
 
 ## 三、执行结果
@@ -29,10 +31,10 @@ Ubuntu 于 2026-10-21 发布 **USN-8948-1 / USN-8948-2**，两个 CVE 均为 **C
 |---|---|---|---|
 | sugus `172.81.98.55` | `8.3.6-0ubuntu0.24.04.11` | `8.3.6-0ubuntu0.24.04.13` | ✅ |
 | heygirl `172.81.99.11` | `8.3.6-0ubuntu0.24.04.11` | `8.3.6-0ubuntu0.24.04.13` | ✅ |
-| kelymi `172.81.99.42` | `8.3.6-0ubuntu0.24.04.11` | `8.3.6-0ubuntu0.24.04.13` | ✅ |
+| chinoir `172.81.99.42` | `8.3.6-0ubuntu0.24.04.11` | `8.3.6-0ubuntu0.24.04.13` | ✅ |
 | kisss `111.90.150.230`（2026-11-10 迁新机） | `8.3.35-1+ubuntu22.04.1+deb.sury.org+1` | `8.3.36-1+0~20261021.88+ubuntu22.04~1.gbp250f7c` | ✅ |
 
-执行顺序：kisss（验证流程）→ kelymi → heygirl → sugus（主力站最后）。
+执行顺序：kisss（验证流程）→ chinoir → heygirl → sugus（主力站最后）。
 全程 `systemctl reload php8.3-fpm`（不断连接），无停机。
 
 ## 四、两个必须记住的坑
@@ -95,7 +97,7 @@ dpkg -S /etc/php/8.3/fpm/php.ini
 |---|---|---|---|---|
 | sugus | 600 | 512M | 512M | 512M |
 | heygirl | 300 | 256M | 512M | 512M |
-| kelymi | 300 | 256M | 512M | 512M |
+| chinoir | 300 | 256M | 512M | 512M |
 | kisss | 30 | 256M | 64M | 64M |
 
 > kisss 的 64M/30s 曾在 2026-10-22 当天一并调到 `512M / 300s`（nginx 也是 `512m`），
@@ -110,7 +112,7 @@ opcache：FPM 已启用（`opcache.enable => On`），CLI 关闭是默认行为�
 
 ### 技术冒烟
 
-| 检查项 | sugus | heygirl | kisss | kelymi |
+| 检查项 | sugus | heygirl | kisss | chinoir |
 |---|---|---|---|---|
 | `/ai/Home.html` | 200 | 200 | 200 | 200 |
 | `/ai/Image.html` | 200 | 200 | 200 | 200 |

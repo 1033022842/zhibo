@@ -1,5 +1,7 @@
 # client_overrides —— 客户差异化页面
 
+> **品牌更名记录**：原 `kelymi`（`kelymi.autos`）站已于 2026-12-03 更名为 **chinoir**（`chinoir.life`）。本文档已同步替换品牌名；`kelymi-live.b-cdn.net` / `kelymi-media.b-cdn.net` 是 Bunny 的 Pull Zone 名，不能改名，故保持原样。
+
 某些页面只在个别客户上需要**完全不同的实现**时，把客户版放在这里；
 上游 `ai-girl-malaysia.com/` 里的同名文件继续只服务其余客户。
 
@@ -32,7 +34,7 @@ git push origin main
 
 > **sugus 与 heygirl 是同一个客户**，两份覆盖文件除脚本版本号（`shell-new.js?v=`、
 > `creator-guide.js?v=`）外应保持内容一致。改一处必须同步另一处。
-> kelymi / kiss 是别的客户，新版图片页和 AI 工作室卡片**都不部署**给它们。
+> chinoir / kiss 是别的客户，新版图片页和 AI 工作室卡片**都不部署**给它们。
 
 页面若带专属脚本（`Image.html` 引用 `./js/customVideo.js`），**必须一并覆盖**：
 只覆盖 HTML 会让客户页加载上游脚本，DOM 与逻辑对不上（新版页面无渲染、控制台报错）。
@@ -53,7 +55,7 @@ grep -n overrides .zcode/sync_clients.py
 - **素材目录不进站点**：`media-src/`（清单 `clips-manifest.json` + 抓取脚本 `fetch_media.py`）
   由 `OVERRIDE_SKIP_DIRS` 排除；205MB 的 `media/gs/` 由服务器执行
   `python3 fetch_media.py` 自己从公开 CDN 拉，**不要**放进覆盖目录（否则每次同步都会重传 205MB）
-- 没有配 `overrides` 的客户（kelymi、kiss）继续用上游基线，改这里不会影响它们
+- 没有配 `overrides` 的客户（chinoir、kiss）继续用上游基线，改这里不会影响它们
 - **AI 工作室卡片（aiShort 通道）只给 sugus + heygirl**：除这两个覆盖页，还需要
   `media/gs/` 素材、`lp_short_preset` 表、`AiShort.php` 控制器、GPU 上对应的
   `custom-short-worker@<站点>` 实例。接入清单见 `docs/多客户同步SOP.md` 第四节。
@@ -72,7 +74,7 @@ grep -n overrides .zcode/sync_clients.py
 ## 红线
 
 - 改 sugus / heygirl 的 `Image.html` 或 `js/customVideo.js` **只能改对应变体目录**；
-  改上游 `ai-girl-malaysia.com/Image.html` 只会影响 kelymi / kiss。
+  改上游 `ai-girl-malaysia.com/Image.html` 只会影响 chinoir / kiss。
 - 只覆盖 HTML 不覆盖配套脚本（或反之）会造成「页面新、逻辑旧」，两者必须成对更新。
 - 不要手改客户服务器上的覆盖页，也不要在客户仓库里手敲
   `git checkout douyin/main -- ai-girl-malaysia.com/Image.html`（会把客户版冲掉）。

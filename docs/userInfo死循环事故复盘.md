@@ -1,5 +1,7 @@
 # userInfo 无限循环事故（2026-10-22）
 
+> **品牌更名记录**：原 `kelymi`（`kelymi.autos`）站已于 2026-12-03 更名为 **chinoir**（`chinoir.life`）。本文档已同步替换品牌名；`kelymi-live.b-cdn.net` / `kelymi-media.b-cdn.net` 是 Bunny 的 Pull Zone 名，不能改名，故保持原样。
+
 > 现象：Image 页提交 `customVideo/submit` 长时间无响应，页面疯狂重复请求 `/api/live/userInfo`，
 > 等很久后提交才成功。
 
@@ -60,7 +62,7 @@ POST /api/live/userInfo 完成
 | sugus | 53,613 | — | **6** |
 | heygirl | 37,913 | **88%** | 5 |
 | kisss | 15,901 | **67%** | 2 |
-| kelymi | 175 | 12% | 1 |
+| chinoir | 175 | 12% | 1 |
 
 **判据**：只有 1~6 个 IP，单 IP 最高 **1,577 次**。
 真实用户不可能这样请求 → 确定是死循环，不是流量增长。
@@ -123,7 +125,7 @@ location = /api/live/userInfo {
 
 ### 限流实测（四站一致）
 
-| 测试 | sugus | heygirl | kisss | kelymi |
+| 测试 | sugus | heygirl | kisss | chinoir |
 |---|---|---|---|---|
 | 正常单次 | 200 / 9.6ms | 200 / 11.7ms | 200 / 5.7ms | 200 / 22.2ms |
 | 30 并发 | 20 通过 / 10×429 | 同 | 同 | 同 |
@@ -137,14 +139,14 @@ shell-new.js 版本          20261022a（四站）
 单飞标记                   四站均 3 处
 customVideo/submit         200，5-20ms
 userInfo                   200，5-10ms
-verify_client.py           sugus / kiss / kelymi 全绿
+verify_client.py           sugus / kiss / chinoir 全绿
                            heygirl 仅 share_card.png 不同（既有品牌图，与本次无关）
 ```
 
 ### 品牌未被破坏
 
 四站 `shell-new.js` 逐站校验客服邮箱 / CDN 域名 / 通知文案 / localStorage key，
-全部保留各自品牌（sugusmail / heygirl.live / kisss.ai / kelymi.autos）。
+全部保留各自品牌（sugusmail / heygirl.live / kisss.ai / chinoir.life）。
 
 ## 六、遗留观察项
 

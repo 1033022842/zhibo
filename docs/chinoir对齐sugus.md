@@ -1,7 +1,9 @@
-# kelymi 对齐 sugus（2026-10-21 实战记录）
+# chinoir 对齐 sugus（2026-10-21 实战记录）
 
-> 起因：角色素材要同步到 4 个站点时发现 kelymi 素材面板是空的。排查后确认
-> kelymi 的 `php/` 停在 `bae4855`（10-18 基线），落后上游 59 个文件，
+> **品牌更名记录**：原 `kelymi`（`kelymi.autos`）站已于 2026-12-03 更名为 **chinoir**（`chinoir.life`）。本文档已同步替换品牌名；`kelymi-live.b-cdn.net` / `kelymi-media.b-cdn.net` 是 Bunny 的 Pull Zone 名，不能改名，故保持原样。
+
+> 起因：角色素材要同步到 4 个站点时发现 chinoir 素材面板是空的。排查后确认
+> chinoir 的 `php/` 停在 `bae4855`（10-18 基线），落后上游 59 个文件，
 > 不止缺 media，还缺 GenCredit、后台安全、MKPay、观看历史等整段演进。
 >
 > 本文是这一次「把落后客户站整体追平」的完整记录，可作为以后新客户站或
@@ -57,7 +59,7 @@ git -C D:/ever/douyin/douyin diff --name-status bae4855..HEAD -- php/
 ### 0. 备份
 
 ```bash
-BAK=/root/kelymi_up_$(date +%Y%m%d_%H%M)
+BAK=/root/chinoir_up_$(date +%Y%m%d_%H%M)
 mkdir -p $BAK/etc_nginx
 cd /www/wwwroot/douyin/php
 cp -a .env app config route public/index.php $BAK/
@@ -146,7 +148,7 @@ php think media:migrate --run --dir=<子目录>   # 逐目录跑，4 路并行
 - **排除** `private` / `private_shorts` / `certification`（付费私密内容与证件照
   不进共享桶）
 - **不删本地**（`--delete` 一律不加），本地是回滚保险
-- 本次 kelymi：17 目录 → `sec/kelymi` 1333 对象 3.9GiB + `pub/kelymi` 193 对象 227MiB
+- 本次 chinoir：17 目录 → `sec/chinoir` 1333 对象 3.9GiB + `pub/chinoir` 193 对象 227MiB
 - 并行脚本要点：`while [ "$(jobs -rp | wc -l)" -ge 4 ]; do sleep 2; done` 配合
   `one() { php think ...; }` —— shell 函数名不能带括号参数，这是踩过的坑
 
@@ -182,7 +184,7 @@ sed -i -E 's#location \^~ /storage/ \{ alias /www/wwwroot/douyin/php/public/stor
 nginx -t && systemctl reload nginx
 ```
 
-kelymi 有 3 处（80 跳转 server、443 主站、127.0.0.1 内部 server）。
+chinoir 有 3 处（80 跳转 server、443 主站、127.0.0.1 内部 server）。
 
 ### 8. 验收
 
@@ -214,7 +216,7 @@ git push origin master
 
 | 坑 | 现象 | 解决 |
 |---|---|---|
-| DNS 两个字段填反 | 权威 NS 出现 `kelymi-media.b-cdn.net.kelymi.autos → media` | 子域填 `media`、目的地填 `kelymi-media.b-cdn.net` |
+| DNS 两个字段填反 | 权威 NS 出现 `kelymi-media.b-cdn.net.chinoir.life → media` | 子域填 `media`、目的地填 `kelymi-media.b-cdn.net` |
 | Bunny 未加 Hostname | `subject: CN=*.b-cdn.net`，`altname does not match` | Pull Zone → Hostnames 添加 `media.<域>`，触发起证书 |
 | PDO 切分器不认 DELIMITER | `Syntax error ... DELIMITER $$` | 改用 `mysql < file.sql` |
 | shell 函数定义带括号 | `syntax error near unexpected token '('` | `one() { ...; }` 不能写成 `run x() { ...; }` |
@@ -228,7 +230,7 @@ git push origin master
 
 | 场景 | 动作 |
 |---|---|
-| 代码 500 / 白屏 | 跑 `/root/kelymi_up_*/rollback.sh` |
+| 代码 500 / 白屏 | 跑 `/root/chinoir_up_*/rollback.sh` |
 | 素材异常 | `.env` 改 `ENABLED = 0` 即回到本地存储（本地文件全程保留） |
 | CDN 未就绪 | 不执行第 7 步，`/storage/` 保持开放 |
-| 数据库 | `mysql DB < /root/kelymi_up_*/db.sql` |
+| 数据库 | `mysql DB < /root/chinoir_up_*/db.sql` |

@@ -1,9 +1,11 @@
 ---
 name: client-sync
-description: 把 douyin 上游（Sugus）的改动分发到 heygirl / sugus / kelymi / kiss 四台客户站——含静态站同步、品牌重打、发布前自检、客户仓库跟进，以及后端 php/SQL/.env 部署。当用户说「同步到客户」「分发」「上线到 heygirl/kelymi/sugus/kiss」「推一下客户站」「打品牌」「客户站更新了没」「支付要上到两个站」时使用；改动涉及 ai-girl-malaysia.com/ 或 php/ 且要落到客户服务器时也要用。
+description: 把 douyin 上游（Sugus）的改动分发到 heygirl / sugus / chinoir / kiss 四台客户站——含静态站同步、品牌重打、发布前自检、客户仓库跟进，以及后端 php/SQL/.env 部署。当用户说「同步到客户」「分发」「上线到 heygirl/chinoir/sugus/kiss」「推一下客户站」「打品牌」「客户站更新了没」「支付要上到两个站」时使用；改动涉及 ai-girl-malaysia.com/ 或 php/ 且要落到客户服务器时也要用。
 ---
 
 # 客户站分发
+
+> **品牌更名记录**：原 `kelymi`（`kelymi.autos`）站已于 2026-12-03 更名为 **chinoir**（`chinoir.life`）。本文档已同步替换品牌名；`kelymi-live.b-cdn.net` / `kelymi-media.b-cdn.net` 是 Bunny 的 Pull Zone 名，不能改名，故保持原样。
 
 四台客户服务器共用一个上游（douyin 仓库 = Sugus 生产），品牌差异收敛在各自的
 `/opt/brand-kit`，分发后由 `apply_brand.sh` 幂等打上。**这张卡只负责路由和验收门槛，
@@ -64,7 +66,7 @@ python .zcode/sync_clients.py --client heygirl --strict   # 自检有问题就�
 
 `sugus` 和 `heygirl` 的 `Image.html` 与其余客户实现完全不同，客户版放在
 `client_overrides/image-sugus/`、`client_overrides/image-heygirl/`（站点根镜像）。
-改它们只能改覆盖目录；改上游 `ai-girl-malaysia.com/Image.html` 只影响 kelymi / kiss。
+改它们只能改覆盖目录；改上游 `ai-girl-malaysia.com/Image.html` 只影响 chinoir / kiss。
 脚本会自动剔除上游同名文件、补传覆盖文件、`apply_brand` 后再回写客户仓库。
 **HTML 与它引用的本地脚本必须成对覆盖**：新版 `Image.html` 依赖 `js/customVideo.js`，
 只覆盖 HTML 会让客户页加载上游旧脚本，DOM 与逻辑不匹配（页面空白 / 控制台报错）。
@@ -135,5 +137,5 @@ python .zcode/verify_client.py --client all
 |---|---|---|---|---|
 | heygirl | 172.81.99.11 | heygirl | heygirl.live | 有 privacy/terms 专属页，同步后需补页脚合规链接；`Image.html` 走 `client_overrides/image-heygirl/` |
 | sugus | 172.81.98.55（经 99.11 跳板） | 无（即上游） | www.sugus.ai | CN 区域封锁；`Image.html` 走 `client_overrides/image-sugus/` |
-| kelymi | 172.81.99.42 | kelymi | kelymi.autos | |
+| chinoir | 172.81.99.42 | chinoir | chinoir.life | |
 | kiss | 111.90.150.230（SSH:20203） | kiss | kisss.ai | `exclude` 换脸页；80 端口 404 必须走 https |

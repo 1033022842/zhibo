@@ -37,6 +37,26 @@ export function userWallet(params: { keyword?: string; user_id?: number; page?: 
     return createAxios({ url: url + 'wallet', method: 'get', params })
 }
 
+/** 流量来源：按平台 / 推广链接 / 渠道 / 域名 / 来源站汇总 */
+export function trafficStats(params: TTrackQuery & { dim?: string } = {}) {
+    return createAxios({ url: url + 'traffic', method: 'get', params })
+}
+
+/** 代理数据：按代理汇总注册 / 付费 / 订阅 */
+export function agentStats(params: TTrackQuery = {}) {
+    return createAxios({ url: url + 'agents', method: 'get', params })
+}
+
+/** 域名访问：按域名汇总 PV / UV / 独立 IP + 按日趋势 */
+export function visitDomainStats(params: TTrackQuery = {}) {
+    return createAxios({ url: url + 'visitDomain', method: 'get', params })
+}
+
+/** 流量来源构成：直接 / 代理 / 外链 / 搜索 / 社交 …（按会话） */
+export function sourceMix(params: TTrackQuery = {}) {
+    return createAxios({ url: url + 'sourceMix', method: 'get', params })
+}
+
 type TTrackQuery = {
     start?: string
     end?: string

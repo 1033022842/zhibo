@@ -130,21 +130,8 @@ final class Analysis extends Backend
             }
         }
 
-        // ---- 筛选下拉选项：域名 / 渠道（lp_promo_visit 未建的站库降级为空） ----
-        try {
-            $domains  = array_values(array_intersect(
-                array_map('strtolower', array_column(Db::connect($this->connection)->query(
-                    'SELECT DISTINCT domain FROM lp_promo_visit WHERE domain <> \'\' ORDER BY domain LIMIT 200'
-                ), 'domain')),
-                $this->ownDomains()
-            ));
-            $channels = array_column(Db::connect($this->connection)->query(
-                'SELECT DISTINCT channel FROM lp_promo_visit WHERE channel <> \'\' ORDER BY channel LIMIT 100'
-            ), 'channel');
-        } catch (Throwable $e) {
-            $domains  = [];
-            $channels = [];
-        }
+        // ---- 筛选下拉选项：域名 / 渠道 ----
+        [$domains, $channels] = $this->filterOptions();
 
         $this->success('', [
             'cards' => [
@@ -611,6 +598,653 @@ final class Analysis extends Backend
     }
 
     /* ============================================================
+     * 流量来源：平台 / 推广链接 / 渠道 / 域名 / 来源站
+     * ?dim=platform|link|channel|domain|referer
+     *
+     * 事件侧按 sid 关联 lp_promo_visit 取渠道/链接/平台；
+     * 注册与付费按 lp_user 的 reg_* 归因列分组，两者按同一个 key 合并。
+     * 来源站（referer）没有对应的归因列，只出点击与访客。
+     * ============================================================ */
+    public function traffic(): void
+    {
+        [$start, $end] = $this->range();
+        $dim = (string) $this->request->get('dim', 'platform');
+        if (!in_array($dim, ['platform', 'link', 'channel', 'domain', 'referer'], true)) {
+            $dim = 'platform';
+        }
+
+        $db = Db::connect($this->connection);
+        [$where, $bind] = $this->trackWhereAlias('e');
+
+        $seen = [
+            'platform' => 'v.platform',
+            'link'     => 'v.link_name',
+            'channel'  => 'v.channel',
+            'domain'   => 'e.domain',
+            'referer'  => 'e.referrer',
+        ];
+        $seenCol = $seen[$dim];
+
+        // ---- 事件侧：点击 / 访客 ----
+        $rows = $db->query(
+            "SELECT IFNULL(NULLIF({$seenCol}, ''), '未识别') AS k,"
+            . " COUNT(*) AS clicks, COUNT(DISTINCT e.vid) AS uv"
+            . " FROM lp_track_event e"
+            . " LEFT JOIN (SELECT sid, MAX(channel) AS channel, MAX(platform) AS platform,"
+            . "                   MAX(link_name) AS link_name FROM lp_promo_visit GROUP BY sid) v"
+            . "        ON v.sid = e.sid"
+            . " WHERE {$where} GROUP BY k ORDER BY clicks DESC LIMIT 200",
+            $bind
+        );
+
+        $map = [];
+        foreach ($rows as $r) {
+            $k = (string) $r['k'];
+            if ($dim === 'referer') {
+                $k = $this->refererHost($k);
+            }
+            if (!isset($map[$k])) {
+                $map[$k] = ['key' => $k, 'uv' => 0, 'clicks' => 0,
+                    'registers' => 0, 'payers' => 0, 'recharge' => 0, 'subs' => 0];
+            }
+            $map[$k]['uv']     += (int) $r['uv'];
+            $map[$k]['clicks'] += (int) $r['clicks'];
+        }
+
+        // ---- 注册 / 付费 / 订阅：按归因列合并到同一个 key ----
+        $attrCol = ['domain' => 'reg_domain', 'channel' => 'reg_channel',
+            'link' => 'reg_link_name', 'platform' => 'reg_platform'][$dim] ?? '';
+        if ($attrCol !== '') {
+            $range = [$start . ' 00:00:00', $end . ' 23:59:59'];
+            try {
+                foreach ($db->query(
+                    "SELECT IFNULL(NULLIF({$attrCol}, ''), '未识别') AS k, COUNT(*) AS c,"
+                    . " SUM(CASE WHEN {$attrCol} = '' OR {$attrCol} IS NULL THEN 1 ELSE 0 END) AS blank"
+                    . " FROM lp_user WHERE created_at BETWEEN ? AND ? GROUP BY k",
+                    $range
+                ) as $r) {
+                    $k = (string) $r['k'];
+                    $map[$k] ??= ['key' => $k, 'uv' => 0, 'clicks' => 0,
+                        'registers' => 0, 'payers' => 0, 'recharge' => 0, 'subs' => 0];
+                    $map[$k]['registers'] += (int) $r['c'];
+                }
+            } catch (Throwable $e) {
+                // 旧库没有归因列
+            }
+            try {
+                foreach ($db->query(
+                    "SELECT IFNULL(NULLIF(u.{$attrCol}, ''), '未识别') AS k,"
+                    . " COUNT(DISTINCT o.user_id) AS payers, IFNULL(SUM(o.pay_amount), 0) AS rev"
+                    . " FROM lp_recharge_order o JOIN lp_user u ON u.id = o.user_id"
+                    . " WHERE o.status = 1 AND o.created_at BETWEEN ? AND ? GROUP BY k",
+                    $range
+                ) as $r) {
+                    $k = (string) $r['k'];
+                    $map[$k] ??= ['key' => $k, 'uv' => 0, 'clicks' => 0,
+                        'registers' => 0, 'payers' => 0, 'recharge' => 0, 'subs' => 0];
+                    $map[$k]['payers']   += (int) $r['payers'];
+                    $map[$k]['recharge'] += (float) $r['rev'];
+                }
+            } catch (Throwable $e) {
+                // 订单表缺失
+            }
+            try {
+                foreach ($db->query(
+                    "SELECT IFNULL(NULLIF(u.{$attrCol}, ''), '未识别') AS k, COUNT(*) AS c"
+                    . " FROM lp_vip_order v JOIN lp_user u ON u.id = v.user_id"
+                    . " WHERE v.status = 1 AND v.created_at BETWEEN ? AND ? GROUP BY k",
+                    $range
+                ) as $r) {
+                    $k = (string) $r['k'];
+                    $map[$k] ??= ['key' => $k, 'uv' => 0, 'clicks' => 0,
+                        'registers' => 0, 'payers' => 0, 'recharge' => 0, 'subs' => 0];
+                    $map[$k]['subs'] += (int) $r['c'];
+                }
+            } catch (Throwable $e) {
+                // 订阅表缺失
+            }
+        }
+
+        // ---- 总量（UV 不能横向相加，单独算一次）----
+        $tot = $db->query(
+            "SELECT COUNT(*) AS clicks, COUNT(DISTINCT e.vid) AS uv FROM lp_track_event e WHERE {$where}",
+            $bind
+        )[0] ?? [];
+        $totReg = (int) ($db->query(
+            "SELECT COUNT(*) AS c FROM lp_user WHERE created_at BETWEEN ? AND ?",
+            [$start . ' 00:00:00', $end . ' 23:59:59']
+        )[0]['c'] ?? 0);
+        $totPay = $db->query(
+            "SELECT COUNT(DISTINCT user_id) AS payers, IFNULL(SUM(pay_amount), 0) AS rev"
+            . " FROM lp_recharge_order WHERE status = 1 AND created_at BETWEEN ? AND ?",
+            [$start . ' 00:00:00', $end . ' 23:59:59']
+        )[0] ?? [];
+
+        $list = array_values($map);
+        usort($list, static function (array $a, array $b): int {
+            return [$b['clicks'], $b['registers']] <=> [$a['clicks'], $a['registers']];
+        });
+        foreach ($list as &$r) {
+            $r['recharge']    = round((float) $r['recharge'], 2);
+            $r['reg_rate']    = $r['uv'] > 0 ? round($r['registers'] / $r['uv'] * 100, 2) : 0;
+            $r['pay_rate']    = $r['registers'] > 0 ? round($r['payers'] / $r['registers'] * 100, 2) : 0;
+        }
+        unset($r);
+
+        $this->success('', [
+            'dim'    => $dim,
+            'rows'   => $list,
+            'totals' => [
+                'clicks'    => (int) ($tot['clicks'] ?? 0),
+                'uv'        => (int) ($tot['uv'] ?? 0),
+                'registers' => $totReg,
+                'payers'    => (int) ($totPay['payers'] ?? 0),
+                'recharge'  => round((float) ($totPay['rev'] ?? 0), 2),
+            ],
+            'range'  => ['start' => $start, 'end' => $end],
+        ]);
+    }
+
+    /* ============================================================
+     * 代理数据：按代理汇总注册 / 付费 / 订阅（原「代理数据」页）
+     * 归因列：lp_user.reg_agent_id（注册时快照，代理改名不影响历史）
+     * ============================================================ */
+    public function agents(): void
+    {
+        [$start, $end] = $this->range();
+        $range = [$start . ' 00:00:00', $end . ' 23:59:59'];
+        $db    = Db::connect($this->connection);
+
+        try {
+            $agents = $db->query(
+                "SELECT a.id, a.agent_no, a.name, a.status, a.parent_id, p.name AS parent_name"
+                . " FROM lp_agent a LEFT JOIN lp_agent p ON p.id = a.parent_id ORDER BY a.id"
+            );
+        } catch (Throwable $e) {
+            $agents = [];
+        }
+
+        $reg = [];
+        try {
+            foreach ($db->query(
+                "SELECT IFNULL(reg_agent_id, 0) AS aid, COUNT(*) AS c FROM lp_user"
+                . " WHERE created_at BETWEEN ? AND ? GROUP BY aid",
+                $range
+            ) as $r) {
+                $reg[(int) $r['aid']] = (int) $r['c'];
+            }
+        } catch (Throwable $e) {
+            // 旧库没有代理归因列
+        }
+
+        $pay = [];
+        try {
+            foreach ($db->query(
+                "SELECT IFNULL(u.reg_agent_id, 0) AS aid, COUNT(DISTINCT o.user_id) AS payers,"
+                . " IFNULL(SUM(o.pay_amount), 0) AS rev"
+                . " FROM lp_recharge_order o JOIN lp_user u ON u.id = o.user_id"
+                . " WHERE o.status = 1 AND o.created_at BETWEEN ? AND ? GROUP BY aid",
+                $range
+            ) as $r) {
+                $pay[(int) $r['aid']] = ['payers' => (int) $r['payers'], 'rev' => (float) $r['rev']];
+            }
+        } catch (Throwable $e) {
+            // 订单表缺失
+        }
+
+        $subs = [];
+        try {
+            foreach ($db->query(
+                "SELECT IFNULL(u.reg_agent_id, 0) AS aid, COUNT(*) AS c"
+                . " FROM lp_vip_order v JOIN lp_user u ON u.id = v.user_id"
+                . " WHERE v.status = 1 AND v.created_at BETWEEN ? AND ? GROUP BY aid",
+                $range
+            ) as $r) {
+                $subs[(int) $r['aid']] = (int) $r['c'];
+            }
+        } catch (Throwable $e) {
+            // 订阅表缺失
+        }
+
+        $rows = [];
+        foreach ($agents as $a) {
+            $id = (int) $a['id'];
+            $rows[] = [
+                'id'          => $id,
+                'agent_no'    => (string) $a['agent_no'],
+                'name'        => (string) $a['name'],
+                'parent_name' => (string) ($a['parent_name'] ?? ''),
+                'status'      => (int) $a['status'],
+                'registers'   => $reg[$id] ?? 0,
+                'payers'      => $pay[$id]['payers'] ?? 0,
+                'recharge'    => round((float) ($pay[$id]['rev'] ?? 0), 2),
+                'subs'        => $subs[$id] ?? 0,
+                'pay_rate'    => ($reg[$id] ?? 0) > 0
+                    ? round((($pay[$id]['payers'] ?? 0) / $reg[$id]) * 100, 2) : 0,
+            ];
+        }
+
+        // 未归因 / 直访
+        $rows[] = [
+            'id'          => 0,
+            'agent_no'    => '',
+            'name'        => '未归因 / 直访',
+            'parent_name' => '',
+            'status'      => 1,
+            'registers'   => $reg[0] ?? 0,
+            'payers'      => $pay[0]['payers'] ?? 0,
+            'recharge'    => round((float) ($pay[0]['rev'] ?? 0), 2),
+            'subs'        => $subs[0] ?? 0,
+            'pay_rate'    => ($reg[0] ?? 0) > 0
+                ? round((($pay[0]['payers'] ?? 0) / $reg[0]) * 100, 2) : 0,
+        ];
+
+        usort($rows, static function (array $a, array $b): int {
+            return [$b['registers'], $b['recharge']] <=> [$a['registers'], $a['recharge']];
+        });
+
+        $sumReg = array_sum($reg);
+        $sumPay = 0;
+        $sumRev = 0.0;
+        foreach ($pay as $p) {
+            $sumPay += $p['payers'];
+            $sumRev += $p['rev'];
+        }
+
+        $this->success('', [
+            'rows'   => $rows,
+            'totals' => [
+                'agents'    => count($agents),
+                'registers' => $sumReg,
+                'payers'    => $sumPay,
+                'recharge'  => round($sumRev, 2),
+                'pay_rate'  => $sumReg > 0 ? round($sumPay / $sumReg * 100, 2) : 0,
+            ],
+            'range'  => ['start' => $start, 'end' => $end],
+        ]);
+    }
+
+    /* ============================================================
+     * 域名访问：按域名 PV / UV / IP + 按日趋势（原「域名访问统计」页）
+     * 事件表与落地访问表都算，同域名相加
+     * ============================================================ */
+    public function visitDomain(): void
+    {
+        [$start, $end] = $this->range();
+        $db = Db::connect($this->connection);
+        [$where, $bind] = $this->trackWhereAlias('e');
+
+        $rows = $db->query(
+            "SELECT IFNULL(NULLIF(e.domain, ''), '未识别') AS k, COUNT(*) AS pv,"
+            . " COUNT(DISTINCT e.vid) AS uv, COUNT(DISTINCT e.ip) AS ip"
+            . " FROM lp_track_event e WHERE {$where} AND e.event = 'pageview'"
+            . " GROUP BY k ORDER BY pv DESC LIMIT 100",
+            $bind
+        );
+
+        $map = [];
+        foreach ($rows as $r) {
+            $k = (string) $r['k'];
+            $map[$k] = ['key' => $k, 'pv' => (int) $r['pv'], 'uv' => (int) $r['uv'],
+                'ip' => (int) $r['ip'], 'visit_pv' => 0];
+        }
+
+        // 落地访问表（老站没有这张表就跳过）
+        try {
+            $vWhere = 'created_at BETWEEN ? AND ?';
+            $vBind  = [$start . ' 00:00:00', $end . ' 23:59:59'];
+            $domain = $this->filterParam('domain');
+            if ($domain !== '') {
+                $vWhere .= ' AND domain = ?';
+                $vBind[] = $domain;
+            }
+            foreach ($db->query(
+                "SELECT IFNULL(NULLIF(domain, ''), '未识别') AS k, COUNT(*) AS pv,"
+                . " COUNT(DISTINCT vid) AS uv, COUNT(DISTINCT ip) AS ip"
+                . " FROM lp_promo_visit WHERE {$vWhere} GROUP BY k",
+                $vBind
+            ) as $r) {
+                $k = (string) $r['k'];
+                $map[$k] ??= ['key' => $k, 'pv' => 0, 'uv' => 0, 'ip' => 0, 'visit_pv' => 0];
+                $map[$k]['pv']       += (int) $r['pv'];
+                $map[$k]['uv']        = max($map[$k]['uv'], (int) $r['uv']);
+                $map[$k]['ip']        = max($map[$k]['ip'], (int) $r['ip']);
+                $map[$k]['visit_pv'] += (int) $r['pv'];
+            }
+        } catch (Throwable $e) {
+            // 访问表缺失
+        }
+
+        $list = array_values($map);
+        usort($list, static fn (array $a, array $b): int => $b['pv'] <=> $a['pv']);
+
+        // ---- 按日趋势 ----
+        $trend = [];
+        for ($t = strtotime($start); $t <= strtotime($end); $t += 86400) {
+            $d         = date('Y-m-d', $t);
+            $trend[$d] = ['date' => $d, 'pv' => 0, 'uv' => 0];
+        }
+        foreach ($db->query(
+            "SELECT DATE(e.created_at) AS d, COUNT(*) AS pv, COUNT(DISTINCT e.vid) AS uv"
+            . " FROM lp_track_event e WHERE {$where} AND e.event = 'pageview'"
+            . " GROUP BY DATE(e.created_at)",
+            $bind
+        ) as $r) {
+            $d = (string) $r['d'];
+            if (isset($trend[$d])) {
+                $trend[$d]['pv'] = (int) $r['pv'];
+                $trend[$d]['uv'] = (int) $r['uv'];
+            }
+        }
+
+        $pv = 0;
+        foreach ($list as $r) {
+            $pv += $r['pv'];
+        }
+
+        $this->success('', [
+            'rows'   => $list,
+            'trend'  => array_values($trend),
+            'totals' => [
+                'domains' => count($list),
+                'pv'      => $pv,
+                'uv'      => (int) ($this->request->get('uv', 0)),
+            ],
+            'range'  => ['start' => $start, 'end' => $end],
+        ]);
+    }
+
+    /* ============================================================
+     * 流量来源构成：参考 SimilarWeb 的来源占比柱状图
+     * 归属（代理推广 / 自有团队）× 来源（直接 / 外链 / 搜索 / 社交 …）
+     * 会话口径：每个 sid 取第一条事件的 referer 作为这次访问的来源
+     * ============================================================ */
+    public function sourceMix(): void
+    {
+        [$start, $end] = $this->range();
+        $db = Db::connect($this->connection);
+
+        // ---- 每个会话的首个事件 ----
+        [$w2, $b2] = $this->trackWhereAlias('e2');
+        [$w1, $b1] = $this->trackWhereAlias('e');
+        $rows = $db->query(
+            "SELECT e.sid, e.vid, e.user_id, e.referrer, e.props"
+            . " FROM lp_track_event e"
+            . " JOIN (SELECT sid, MIN(created_at) AS t FROM lp_track_event e2"
+            . "        WHERE {$w2} GROUP BY sid) f ON f.sid = e.sid AND f.t = e.created_at"
+            . " WHERE {$w1}",
+            array_merge($b2, $b1)
+        );
+
+        // ---- 代理相关会话：有渠道/链接/像素上报，或落在代理归因用户身上 ----
+        $agentSid = [];
+        $visitRef = [];
+        try {
+            foreach ($db->query(
+                "SELECT sid, MAX(referer) AS referer,"
+                . " MAX(channel) AS channel, MAX(link_name) AS link_name, MAX(px) AS px"
+                . " FROM lp_promo_visit WHERE sid <> '' GROUP BY sid"
+            ) as $r) {
+                $sid = (string) $r['sid'];
+                if ((string) $r['channel'] !== '' || (string) $r['link_name'] !== '' || (string) $r['px'] !== '') {
+                    $agentSid[$sid] = true;
+                }
+                if ((string) $r['referer'] !== '') {
+                    $visitRef[$sid] = (string) $r['referer'];
+                }
+            }
+        } catch (Throwable $e) {
+            // 落地上报表缺失
+        }
+        $agentUser = [];
+        try {
+            foreach ($db->query(
+                "SELECT id FROM lp_user WHERE IFNULL(reg_agent_id, 0) > 0"
+                . " OR IFNULL(reg_channel, '') <> '' OR IFNULL(reg_link_name, '') <> ''"
+            ) as $r) {
+                $agentUser[(int) $r['id']] = true;
+            }
+        } catch (Throwable $e) {
+            // 旧库没有归因列
+        }
+
+        $cats = [
+            'direct'   => ['name' => '直接访问'],
+            'agent'    => ['name' => '代理推广'],
+            'referral' => ['name' => '外链'],
+            'organic'  => ['name' => '有机搜索'],
+            'paid'     => ['name' => '付费搜索'],
+            'social'   => ['name' => '社交'],
+            'email'    => ['name' => '邮件'],
+            'display'  => ['name' => '显示广告'],
+            'other'    => ['name' => '其他'],
+        ];
+        $stat = [];
+        foreach ($cats as $k => $v) {
+            $stat[$k] = ['key' => $k, 'name' => $v['name'],
+                'sessions' => 0, 'uv' => 0, 'agent_sessions' => 0, 'own_sessions' => 0,
+                'agent_uv' => 0, 'own_uv' => 0];
+        }
+
+        $seenSid = [];
+        $uvMap   = [];
+        foreach ($rows as $r) {
+            $sid = (string) ($r['sid'] ?? '');
+            if ($sid !== '') {
+                if (isset($seenSid[$sid])) {
+                    continue;
+                }
+                $seenSid[$sid] = true;
+            }
+            $vid   = (string) ($r['vid'] ?? '');
+            $uid   = (int) ($r['user_id'] ?? 0);
+            $agent = ($sid !== '' && isset($agentSid[$sid])) || ($uid > 0 && isset($agentUser[$uid]));
+            $ref   = $this->eventRef($r);
+            if ($ref === '' && isset($visitRef[$sid])) {
+                $ref = $visitRef[$sid];
+            }
+            $key   = $agent ? 'agent' : $this->sourceBucket($ref);
+
+            $stat[$key]['sessions']++;
+            if ($agent) {
+                $stat[$key]['agent_sessions']++;
+            } else {
+                $stat[$key]['own_sessions']++;
+            }
+            $uvKey = $key . '|' . ($vid !== '' ? $vid : 'sid:' . $sid);
+            if (!isset($uvMap[$uvKey])) {
+                $uvMap[$uvKey] = true;
+                $stat[$key]['uv']++;
+                if ($agent) {
+                    $stat[$key]['agent_uv']++;
+                } else {
+                    $stat[$key]['own_uv']++;
+                }
+            }
+        }
+
+        $totalSessions = 0;
+        $totalUv       = 0;
+        $agentTotal    = 0;
+        $ownTotal      = 0;
+        foreach ($stat as $v) {
+            $totalSessions += $v['sessions'];
+            $totalUv       += $v['uv'];
+            $agentTotal    += $v['agent_sessions'];
+            $ownTotal      += $v['own_sessions'];
+        }
+
+        $list = [];
+        foreach ($stat as $v) {
+            $v['pct']       = $totalSessions > 0 ? round($v['sessions'] / $totalSessions * 100, 2) : 0;
+            $v['agent_pct'] = $agentTotal > 0 ? round($v['agent_sessions'] / $agentTotal * 100, 2) : 0;
+            $v['own_pct']   = $ownTotal > 0 ? round($v['own_sessions'] / $ownTotal * 100, 2) : 0;
+            $list[] = $v;
+        }
+
+        $this->success('', [
+            'rows'   => $list,
+            'totals' => [
+                'sessions'       => $totalSessions,
+                'uv'             => $totalUv,
+                'agent_sessions' => $agentTotal,
+                'own_sessions'   => $ownTotal,
+                'agent_pct'      => $totalSessions > 0 ? round($agentTotal / $totalSessions * 100, 2) : 0,
+                'own_pct'        => $totalSessions > 0 ? round($ownTotal / $totalSessions * 100, 2) : 0,
+            ],
+            'range'  => ['start' => $start, 'end' => $end],
+        ]);
+    }
+
+    /**
+     * 取一次访问的来源串：优先 referrer 列，其次 props.ref（tracking.js 一直把来源放在这里），
+     * 再把 props.utm.* / ch / px 拼成查询串，交给 sourceBucket 归类。
+     */
+    private function eventRef(array $row): string
+    {
+        $ref = trim((string) ($row['referrer'] ?? ''));
+        $props = [];
+        if (!empty($row['props'])) {
+            $decoded = json_decode((string) $row['props'], true);
+            if (is_array($decoded)) {
+                $props = $decoded;
+            }
+        }
+        if ($ref === '' && !empty($props['ref'])) {
+            $ref = trim((string) $props['ref']);
+        }
+        $extra = [];
+        foreach ((array) ($props['utm'] ?? []) as $k => $v) {
+            if (is_scalar($v) && (string) $v !== '') {
+                $extra[] = rawurlencode((string) $k) . '=' . rawurlencode((string) $v);
+            }
+        }
+        foreach (['ch', 'px'] as $k) {
+            if (!empty($props[$k])) {
+                $extra[] = $k . '=' . rawurlencode((string) $props[$k]);
+            }
+        }
+        if ($extra) {
+            $ref .= ($ref === '' ? '?' : (strpos($ref, '?') === false ? '?' : '&')) . implode('&', $extra);
+        }
+        return $ref;
+    }
+
+    /**
+     * 按 referer 归类来源。utm 参数优先，其次看来源站点。
+     * 站点自己的域名一律算「直接」（站内跳转不是新流量来源）。
+     */
+    private function sourceBucket(string $referer): string
+    {
+        $ref = strtolower(trim($referer));
+        if ($ref === '') {
+            return 'direct';
+        }
+        $host = $this->refererHost($ref);
+        if ($host === '') {
+            return 'direct';
+        }
+        if (in_array($host, $this->ownDomains(), true)) {
+            return 'direct';
+        }
+
+        $medium = '';
+        if (preg_match('/[?&]utm_medium=([a-z0-9_\-]+)/', $ref, $m)) {
+            $medium = $m[1];
+        }
+        if (in_array($medium, ['email', 'newsletter', 'mail'], true)) {
+            return 'email';
+        }
+        if (in_array($medium, ['display', 'banner', 'cpm', 'cpc_banner'], true)) {
+            return 'display';
+        }
+        if (in_array($medium, ['cpc', 'ppc', 'paid', 'sem', 'paidsearch'], true)
+            || strpos($ref, 'gclid=') !== false
+            || strpos($ref, 'msclkid=') !== false) {
+            return 'paid';
+        }
+
+        if (preg_match('/(^|\.)(google|bing|yahoo|duckduckgo|baidu|yandex|naver|ecosia|brave|ask|aol|qwant|yep)\.[a-z.]+$/', $host)) {
+            return 'organic';
+        }
+        if (preg_match('/(^|\.)(t\.co|x\.com|twitter|facebook|fb\.com|instagram|reddit|youtube|youtu\.be|tiktok|telegram|t\.me|whatsapp|wa\.me|threads|pinterest|linkedin|discord|kwai|snapchat|quora|weibo|zhihu|douyin)\.[a-z.]+$/', $host)) {
+            return 'social';
+        }
+        if (preg_match('/^(mail|webmail|email|outlook|mail\.google|mail\.yahoo)\./', $host)
+            || preg_match('/(^|\.)(gmail|outlook|hotmail|qq|163|126|protonmail|zoho|mail)\.(com|cn|net|me)$/', $host)) {
+            return 'email';
+        }
+        if (preg_match('/^(ad|ads|adserver|doubleclick|googlesyndication|adnxs|taboola|outbrain|criteo|popads|propellerads)\./', $host)
+            || strpos($ref, 'utm_medium=display') !== false) {
+            return 'display';
+        }
+        if ($host === 'localhost' || preg_match('/^\d{1,3}(\.\d{1,3}){3}$/', $host)) {
+            return 'other';
+        }
+        return 'referral';
+    }
+
+    /**
+     * 只统计本站自有域名：历史库里可能残留别的站（库是从母站复制来的）或 CDN 回源 IP 的记录，
+     * 混进来会让「哪个渠道引流多」失真。ownDomains() 为空时不做限制。
+     *
+     * @param array{0:string,1:array} $whereBind [where, binds]
+     * @return array{0:string,1:array}
+     */
+    private function ownDomainClause(string $where, array $bind, string $column): array
+    {
+        $own = $this->ownDomains();
+        if ($own === [] || count($own) > 60) {
+            return [$where, $bind];
+        }
+        $marks = implode(',', array_fill(0, count($own), '?'));
+        $where .= " AND {$column} IN ({$marks})";
+        foreach ($own as $d) {
+            $bind[] = $d;
+        }
+        return [$where, $bind];
+    }
+
+    /** referer 归一化成域名；没有 referer 的算直访 */
+    private function refererHost(string $url): string
+    {
+        $url = trim($url);
+        if ($url === '' || $url === 'null') {
+            return '直访 / 无来源';
+        }
+        $host = parse_url(str_contains($url, '://') ? $url : 'http://' . $url, PHP_URL_HOST);
+        $host = is_string($host) ? strtolower($host) : '';
+        if ($host === '') {
+            return '直访 / 无来源';
+        }
+        return (string) preg_replace('/^www\./', '', $host);
+    }
+
+    /**
+     * 带表别名的埋点过滤条件（traffic / visitDomain 用：要 LEFT JOIN 访问表）
+     * @return array{0:string,1:array}
+     */
+    private function trackWhereAlias(string $alias): array
+    {
+        [$start, $end] = $this->range();
+        $where = "{$alias}.created_at BETWEEN ? AND ?";
+        $bind  = [$start . ' 00:00:00', $end . ' 23:59:59'];
+        [$where, $bind] = $this->ownDomainClause($where, $bind, $alias . '.domain');
+
+        $domain = $this->filterParam('domain');
+        if ($domain !== '') {
+            $where .= " AND {$alias}.domain = ?";
+            $bind[] = $domain;
+        }
+        $channel = $this->filterParam('channel');
+        if ($channel !== '') {
+            $where .= " AND {$alias}.sid IN (SELECT sid FROM lp_promo_visit WHERE channel = ?)";
+            $bind[] = $channel;
+        }
+        return [$where, $bind];
+    }
+
+    /* ============================================================
      * 私有：参数与过滤条件
      * ============================================================ */
 
@@ -673,6 +1307,118 @@ final class Analysis extends Backend
         return array_keys($set);
     }
 
+    /**
+     * 筛选下拉选项：域名 / 渠道
+     *
+     * 口径（并集，再按本站自有域名收口）：
+     *   域名 = 埋点表出现过的域名 ∪ 落地访问表域名 ∪ 后台配置的推广域名 ∪ 注册归因域名
+     *   渠道 = 落地访问渠道 ∪ 注册归因渠道 ∪ 推广链接渠道 ∪ 推广与像素里配置的渠道名
+     * 只要站内有真实流量，下拉就不会是空的；配置了新渠道也能立刻选到。结果缓存 5 分钟。
+     *
+     * @return array{0:string[],1:string[]} [domains, channels]
+     */
+    private function filterOptions(): array
+    {
+        $cacheKey = 'track_filter_options_' . md5((string) $this->request->host(true));
+        try {
+            $cached = \think\facade\Cache::store('file')->get($cacheKey);
+            if (is_array($cached) && isset($cached['domains'], $cached['channels'])) {
+                return [$cached['domains'], $cached['channels']];
+            }
+        } catch (Throwable $e) {
+            // 缓存不可用就直接查库
+        }
+
+        $db  = Db::connect($this->connection);
+        $raw = [];
+
+        // 1) 埋点表里真实出现过的域名（近 MAX_RANGE_DAYS 天，走 created_at 索引）
+        try {
+            $since = date('Y-m-d 00:00:00', strtotime('-' . (self::MAX_RANGE_DAYS - 1) . ' day'));
+            foreach ($db->query(
+                "SELECT DISTINCT domain FROM lp_track_event WHERE domain <> '' AND created_at >= ? LIMIT 300",
+                [$since]
+            ) as $r) {
+                $raw[] = (string) ($r['domain'] ?? '');
+            }
+        } catch (Throwable $e) {
+            // 表或索引缺失时跳过这一路来源
+        }
+
+        // 2) 落地访问上报
+        try {
+            foreach ($db->query("SELECT DISTINCT domain FROM lp_promo_visit WHERE domain <> '' ORDER BY domain LIMIT 300") as $r) {
+                $raw[] = (string) ($r['domain'] ?? '');
+            }
+        } catch (Throwable $e) {
+            // 老库没有访问表
+        }
+
+        // 3) 后台配置的推广域名
+        try {
+            foreach ((new \app\live\service\PromoService())->siteDomains() as $d) {
+                $raw[] = (string) $d;
+            }
+        } catch (Throwable $e) {
+            // 配置读取失败时只靠流量数据
+        }
+
+        // 4) 注册首触归因域名
+        try {
+            foreach ($db->query("SELECT DISTINCT reg_domain FROM lp_user WHERE reg_domain <> '' LIMIT 300") as $r) {
+                $raw[] = (string) ($r['reg_domain'] ?? '');
+            }
+        } catch (Throwable $e) {
+            // 旧库没有归因列
+        }
+
+        $own     = array_map('strtolower', $this->ownDomains());
+        $domains = [];
+        foreach ($raw as $d) {
+            $d = strtolower(trim($d));
+            if ($d === '' || !preg_match('/^[a-z0-9.\-]{1,120}$/', $d)) {
+                continue;
+            }
+            if (!in_array($d, $own, true)) {
+                continue;
+            }
+            $domains[$d] = true;
+        }
+        $domains = array_keys($domains);
+        sort($domains);
+
+        $channels = [];
+        $channelSqls = [
+            "SELECT DISTINCT channel FROM lp_promo_visit WHERE channel <> '' LIMIT 200",
+            "SELECT DISTINCT reg_channel FROM lp_user WHERE reg_channel <> '' LIMIT 200",
+            "SELECT DISTINCT channel FROM lp_promo_link WHERE channel <> '' LIMIT 200",
+            "SELECT DISTINCT name FROM lp_promo_pixel WHERE name <> '' LIMIT 200",
+        ];
+        foreach ($channelSqls as $sql) {
+            try {
+                foreach ($db->query($sql) as $r) {
+                    $v = trim((string) reset($r));
+                    if ($v !== '') {
+                        $channels[$v] = true;
+                    }
+                }
+            } catch (Throwable $e) {
+                // 单表缺失不影响其它来源
+            }
+        }
+        $channels = array_keys($channels);
+        sort($channels);
+
+        $opt = ['domains' => $domains, 'channels' => $channels];
+        try {
+            \think\facade\Cache::store('file')->set($cacheKey, $opt, 300);
+        } catch (Throwable $e) {
+            // 缓存写失败不影响本次返回
+        }
+
+        return [$domains, $channels];
+    }
+
     /** 分页参数 */
     private function pager(): array
     {
@@ -690,6 +1436,7 @@ final class Analysis extends Backend
         [$start, $end] = $this->range();
         $where = 'created_at BETWEEN ? AND ?';
         $bind  = [$start . ' 00:00:00', $end . ' 23:59:59'];
+        [$where, $bind] = $this->ownDomainClause($where, $bind, 'domain');
 
         $domain = $this->filterParam('domain');
         if ($domain !== '') {
@@ -713,6 +1460,8 @@ final class Analysis extends Backend
         [$start, $end] = $this->range();
         $where = 'l.created_at BETWEEN ? AND ?';
         $bind  = [$start . ' 00:00:00', $end . ' 23:59:59'];
+        // 只统计本站真实会员的登录；库里可能残留其它站点迁移过来的日志（user_id 已不存在）
+        $where .= ' AND EXISTS (SELECT 1 FROM lp_user u WHERE u.id = l.user_id)';
         if ($onlySuccess) {
             $where .= ' AND l.success = 1';
         }

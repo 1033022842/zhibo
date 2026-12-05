@@ -1,5 +1,7 @@
 # chat-role-alias 回归与线上冒烟
 
+> **品牌更名记录**：原 `kelymi`（`kelymi.autos`）站已于 2026-12-03 更名为 **chinoir**（`chinoir.life`）。本文档已同步替换品牌名；`kelymi-live.b-cdn.net` / `kelymi-media.b-cdn.net` 是 Bunny 的 Pull Zone 名，不能改名，故保持原样。
+
 覆盖 Chat 页「角色串号 / 剧情缺失 / 动图与礼物入口」的那一整套修复：
 
 - `home-N` 首页角色键与纯数字 `N` 内容键是**两套 id 空间**，同号会撞人；
@@ -39,7 +41,7 @@ node tests/chat-role-alias/verify_loop_and_scenario.cjs
 - `playwright-core`：`D:/ever/douyin/_clone_probe/drv/node_modules/playwright-core`
 - Chromium：`C:/Users/a1033/AppData/Local/ms-playwright/chromium-1228/chrome-win64/chrome.exe`
 
-站点域名：`www.sugus.ai` / `heygirl.live` / **`kelymi.autos`**（不是 kelymi.ai）/ `kisss.ai`。
+站点域名：`www.sugus.ai` / `heygirl.live` / **`chinoir.life`**（不是 chinoir.ai）/ `kisss.ai`。
 
 ## 判定标准
 
@@ -48,4 +50,4 @@ node tests/chat-role-alias/verify_loop_and_scenario.cjs
 - 不点任何东西动图就应在播（`paused=false`、`readyState=4`），点箭头 3 次后左右箭头仍可见；
 - Scenario 卡片宽度接近面板宽（≈面板宽 - 36），DOM 位于「简介 + Generate Image」块之后、`.fy-profile-meta`（Age 胶囊）之前。
 
-kelymi 偶发「礼物按钮未显示 / 面板空」是冷 CDN 首次拉 `chatGifts` 的时序抖动，重跑即过；连续复现才当回归。
+chinoir 偶发「礼物按钮未显示 / 面板空」是冷 CDN 首次拉 `chatGifts` 的时序抖动，重跑即过；连续复现才当回归。

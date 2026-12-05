@@ -1,5 +1,7 @@
 # 单台 GPU 承载四站 AI 生成
 
+> **品牌更名记录**：原 `kelymi`（`kelymi.autos`）站已于 2026-12-03 更名为 **chinoir**（`chinoir.life`）。本文档已同步替换品牌名；`kelymi-live.b-cdn.net` / `kelymi-media.b-cdn.net` 是 Bunny 的 Pull Zone 名，不能改名，故保持原样。
+
 > ✅ **2026-11-03 恢复记录**：供应商同 IP 重开新机（`38.247.166.124`，全新系统 + RTX PRO 6000 96G
 > + 2T `/data`），当日从 99.11 中继 `/data/modelmig`（71G 十月迁移留存 + `cn_h3.tar.gz` 节点包）
 > 完成重建。181（11-01 临时换的机器）始终未上线，已放弃。旧机 11-01 01:35 UTC 起失联期间
@@ -21,7 +23,7 @@
 
 > 更新：2026-10-21
 > 起因：原来的两台 GPU 节点（`38.247.190.236` / `204.12.218.174`，各 5090 32G）**欠费失联**，
-> 而 AI 电脑只有一台机器、又只有局域网 —— 于是把四站（sugus / heygirl / kisss / kelymi）
+> 而 AI 电脑只有一台机器、又只有局域网 —— 于是把四站（sugus / heygirl / kisss / chinoir）
 > 的 AI 视频与图片生成全部收到一台高配机上。
 
 ## 一、机器与账号
@@ -52,10 +54,10 @@
               │  custom-video-worker@sugus    WORKER_TAG=sugus               │
               │  custom-video-worker@heygirl  WORKER_TAG=heygirl             │
               │  custom-video-worker@kiss     WORKER_TAG=kiss                │
-              │  custom-video-worker@kelymi   WORKER_TAG=kelymi              │
+              │  custom-video-worker@chinoir   WORKER_TAG=chinoir              │
               └───────┬──────────────┬───────────────┬──────────────┬────────┘
                   https           https           https          https
-              sugus.ai/api   heygirl.live/api   kisss.ai/api  kelymi.autos/api
+              sugus.ai/api   heygirl.live/api   kisss.ai/api  chinoir.life/api
 ```
 
 **ComfyUI 不对外暴露**。要看界面就在本机做 SSH 隧道（经跳板）：
@@ -111,12 +113,12 @@ python .zcode/gpu.py --sudo "ufw status | head -5; ufw allow 8000/tcp 2>/dev/nul
 | sugus | `https://sugus.ai/api` | `sugus-gpu-h3` | `sugus` |
 | heygirl | `https://heygirl.live/api` | `heygirl-h3` | `heygirl` |
 | kiss | `https://kisss.ai/api` | `kiss-gpu-h3` | `kiss` |
-| kelymi | `https://kelymi.autos/api` | `kelymi-gpu-h3` | `kelymi` |
+| chinoir | `https://chinoir.life/api` | `chinoir-gpu-h3` | `chinoir` |
 
 公共：`WORKER_KEY=live-ai-api-key-2026`、`COMFY_BASE=/opt/comfyui/ComfyUI`、
 `WORKER_ROOT=/opt/cv/<site>`、`WORKER_GEN_TIMEOUT=3600`（含四站排队，给足 1 小时）。
 
-轮询周期 = `15 + 站点偏移`（sugus 15s / heygirl 17s / kiss 19s / kelymi 21s），
+轮询周期 = `15 + 站点偏移`（sugus 15s / heygirl 17s / kiss 19s / chinoir 21s），
 避免 4 个进程同一秒抢队列。
 
 ## 五、worker v6.0 相对旧版改了什么（四站共用必须改）
@@ -168,7 +170,7 @@ Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
 
 `sugus` 的 `SugusWorker` 计划任务本来就是 `Disabled`，不会自动拉起。
 确认没有抢单：`SELECT worker_id, COUNT(*) FROM lp_ai_task WHERE created_at >= NOW()-INTERVAL 1 DAY GROUP BY 1;`
-应只出现 `sugus-gpu-h3` / `heygirl-h3` / `kiss-gpu-h3` / `kelymi-gpu-h3`。
+应只出现 `sugus-gpu-h3` / `heygirl-h3` / `kiss-gpu-h3` / `chinoir-gpu-h3`。
 
 要把它当冷备重新启用：手动起 `worker_v50.py` 即可，但**必须先给 v5.0 补上 accept 校验**，
 否则重复生成会立刻回来。
@@ -300,7 +302,7 @@ worker v6.2 的 `kind=character` 通道（`customRoleCreate` 自动入队）引�
 sudo apt-get install -y ffmpeg git python3-venv rsync
 sudo fallocate -l 16G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
 echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
-sudo mkdir -p /opt/comfyui /opt/cv/{sugus,heygirl,kiss,kelymi,tpl} /data/{models,backup,build}
+sudo mkdir -p /opt/comfyui /opt/cv/{sugus,heygirl,kiss,chinoir,tpl} /data/{models,backup,build}
 sudo chown -R administrator:administrator /opt/comfyui /opt/cv /data
 
 # 2) ComfyUI + torch

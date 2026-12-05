@@ -1,5 +1,7 @@
 # kiss 服务器重建计划（2026-11-09，旧机数据不可恢复）
 
+> **品牌更名记录**：原 `kelymi`（`kelymi.autos`）站已于 2026-12-03 更名为 **chinoir**（`chinoir.life`）。本文档已同步替换品牌名；`kelymi-live.b-cdn.net` / `kelymi-media.b-cdn.net` 是 Bunny 的 Pull Zone 名，不能改名，故保持原样。
+
 > 背景：原 kiss 服务器 `103.217.252.52`（荷兰 Amarutu / HostUS）自 2026-11-03 起彻底失联，
 > 2026-11-09 确认宿主机故障、**磁盘数据无法恢复**。本文是按此前提设计的一次性重建流程。
 >
@@ -51,7 +53,7 @@ ssh -p 20203 root@111.90.150.230
 | **CDN zone: kisss-media** | Bunny pullzone `6834857` | 不动 |
 | **sugus 数据库** | 98.55 `zhibo` 库 | 108 表 / 40.4 MB / 350 用户 / 191 角色 / 14 房间 / 1243 素材 |
 | **sugus 直播素材** | 99.11 `/data/media` | 2.4 GB / 626 视频 / 21 角色目录 |
-| **配置模板** | heygirl / kelymi 服务器 | nginx、systemd、realip、CN 封锁 全套 |
+| **配置模板** | heygirl / chinoir 服务器 | nginx、systemd、realip、CN 封锁 全套 |
 | **MKPay 商户号** | `docs/MKPay对接说明.md` | `GATEWAY=https://br.mkpayeasy.com`、`APPID=697146150936` |
 | **HissPay 产品/APP_ID** | `docs/多客户同步SOP.md:390` | `APP_ID=PzRlHNO`、`PRODUCT=USD-YKMZXQKYCA`、`PAY_TYPE=CARD`、48 档金额 |
 | **MEDIA SIGN_SECRET** | `live-worker@.service` 记录 | `c241ca0743ae79aa688abc9bf58a39ee465e37f299c1f81438c384a80e22d65e` |
@@ -168,7 +170,7 @@ cd php && composer install --no-dev --optimize-autoloader && cd ..
 cd apps/ws-webman && composer install --no-dev && cd ../..
 
 # 4) 后台管理端（admin/dist）
-#    从 heygirl 或 kelymi 打包迁移（同源，约 5.3 MB）
+#    从 heygirl 或 chinoir 打包迁移（同源，约 5.3 MB）
 #    rsync -a --ignore-existing root@172.81.99.11:/www/wwwroot/douyin/admin/ /www/wwwroot/douyin/admin/
 
 # 5) 前端 Vue（vue/dist，直播首页）
@@ -251,7 +253,7 @@ mysqldump --no-data --routines --triggers live_platform > /tmp/schema.sql
 
 # 加上仓库里的种子数据
 cat php/sql/upgrade_*.sql >> /tmp/seed.sql   # 按顺序
-# 具体顺序见 docs/kelymi对齐sugus.md
+# 具体顺序见 docs/chinoir对齐sugus.md
 
 # 导入
 mysql -uroot -p live_platform < /tmp/schema.sql
@@ -306,7 +308,7 @@ rsync -avz --progress /tmp/media/ root@<新IP>:/data/media/
 
 ```bash
 mkdir -p /data/hls /data/runtime/ts_cache /data/srs
-# 从 heygirl 或 kelymi 拷 SRS 配置
+# 从 heygirl 或 chinoir 拷 SRS 配置
 scp root@172.81.99.11:/data/srs/srs.conf /data/srs/
 ```
 
@@ -314,7 +316,7 @@ scp root@172.81.99.11:/data/srs/srs.conf /data/srs/
 
 ## 九、阶段 5：`.env` 重建
 
-这是最需要小心的一步。完整结构（对照 sugus + kelymi 的实际 .env）：
+这是最需要小心的一步。完整结构（对照 sugus + chinoir 的实际 .env）：
 
 ```ini
 APP_DEBUG = false
@@ -390,7 +392,7 @@ ORDER_PREFIX = MK
 
 ## 十、阶段 6：nginx + systemd
 
-### 6.1 必须重建的 nginx 文件（照 heygirl/kelymi 改）
+### 6.1 必须重建的 nginx 文件（照 heygirl/chinoir 改）
 
 | 文件 | 来源 | 改动 |
 |---|---|---|

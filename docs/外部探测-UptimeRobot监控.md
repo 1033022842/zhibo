@@ -1,5 +1,7 @@
 # 外部探测点：UptimeRobot 四站监控（区分「机器炸」vs「链路抖」）
 
+> **品牌更名记录**：原 `kelymi`（`kelymi.autos`）站已于 2026-12-03 更名为 **chinoir**（`chinoir.life`）。本文档已同步替换品牌名；`kelymi-live.b-cdn.net` / `kelymi-media.b-cdn.net` 是 Bunny 的 Pull Zone 名，不能改名，故保持原样。
+
 > 建立：2026-11-06（起因：99.11/99.42 上午从运维机连不上被误判宕机，kiss 则是真宕机）
 > 工具：UptimeRobot 免费版（50 监控 / 5 分钟间隔）｜创建脚本：`.zcode/uptimerobot_setup.py`
 
@@ -27,9 +29,9 @@
 | heygirl-主站 | Keyword | `https://heygirl.live/ai/Home.html` | 含 `heygirl` |
 | heygirl-后台 | HTTP | `https://heygirl.sbs/admin/` | 200 |
 | heygirl-SSH | Port | `172.81.99.11:22` | TCP 可达 |
-| kelymi-主站 | Keyword | `https://kelymi.autos/ai/Home.html` | 含 `Kelymi` |
-| kelymi-后台 | HTTP | `https://kelymi.autos/admin/` | 200 |
-| kelymi-SSH | Port | `172.81.99.42:22` | TCP 可达 |
+| chinoir-主站 | Keyword | `https://chinoir.life/ai/Home.html` | 含 `Chinoir` |
+| chinoir-后台 | HTTP | `https://chinoir.life/admin/` | 200 |
+| chinoir-SSH | Port | `172.81.99.42:22` | TCP 可达 |
 | kiss-主站 | Keyword | `https://kisss.ai/ai/Home.html` | 含 `Kiss` |
 | kiss-SSH | Port | `111.90.150.230:20203` | TCP 可达 |
 
@@ -55,5 +57,5 @@
 |---|---|---|---|
 | sugus | 172.81.98.55 | 东京 · JT Telecom (AS137535) | 稳定，今天全程在线 |
 | heygirl | 172.81.99.11 | 东京 · JT（同上，同段） | 机器稳；运维机跨海链路偶发抖动 |
-| kelymi | 172.81.99.42 | 东京 · JT（同上） | 同 heygirl |
+| chinoir | 172.81.99.42 | 东京 · JT（同上） | 同 heygirl |
 | kiss | 111.90.150.230（SSH 20203） | 2026-11-10 已迁新机（旧机 103.217.252.52 宿主机故障、数据不可恢复） | 监控改用新 IP + 非标准 SSH 端口 |

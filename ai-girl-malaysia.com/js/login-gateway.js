@@ -37,9 +37,38 @@
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams(data).toString()
     }).then(function (response) { return response.json() }).then(function (result) {
-      if (!result || result.code !== '00000') throw new Error((result && result.msg) || 'Sign-in failed. Please try again.')
+      if (!result || result.code !== '00000') {
+        // 错误码与 data 一并带出：未登记 OAuth 回调的推广域会下发 login_url，由调用方交接回主域。
+        var error = new Error((result && result.msg) || 'Sign-in failed. Please try again.')
+        error.code = (result && result.code) || ''
+        error.data = (result && result.data) || null
+        throw error
+      }
       return result.data
     })
+  }
+
+  // 推广域交接回主域时把广告归因带过去：主域 tracking.js 收到 fbclid 才会写 fbc，
+  // 不然这次注册会被记成裸主域的自然流量。来源优先级：当前 URL > tracking.js 存的 sugus.attr。
+  var CARRY_KEYS = ['fbclid', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'ad_id', 'adset_id', 'campaign_id']
+
+  function carryQuery() {
+    var out = []
+    var seen = {}
+    function add(key, value) {
+      if (!value || seen[key]) return
+      seen[key] = 1
+      out.push(encodeURIComponent(key) + '=' + encodeURIComponent(String(value).slice(0, 256)))
+    }
+    var params = null
+    try { params = new URLSearchParams(location.search) } catch (e) { params = null }
+    var attr = null
+    try { attr = JSON.parse(localStorage.getItem('sugus.attr') || '{}') || {} } catch (e) { attr = null }
+    for (var i = 0; i < CARRY_KEYS.length; i++) {
+      add(CARRY_KEYS[i], params && params.get(CARRY_KEYS[i]))
+      add(CARRY_KEYS[i], attr && attr[CARRY_KEYS[i]])
+    }
+    return out.length ? '?' + out.join('&') : ''
   }
 
   function message(text) {
@@ -838,6 +867,22 @@
     }).catch(function (error) {
       if (w) { try { w.close() } catch (e) {} }
       button.disabled = false
+      // 当前域名没有登记 OAuth 回调（推广域常见）：后端下发主域登录页，整页交接过去再登录。
+      // 弹窗结果靠 localStorage 同源回传，跨域无法回传，所以必须整页跳，不能只交接接口。
+      var handoff = error && error.data && error.data.login_url
+      if (handoff && String(handoff).indexOf(location.origin + '/') !== 0) {
+        // 交接目标：主域上同一个页面 + live_oauth=<provider>，落地后自动续上 Google 授权，
+        // 用户实际只点一次。查询串把广告归因一起带过去。
+        // base 必须取主域 origin：handoff 形如 https://sugus.ai/ai/Login.html，
+        // 若只去掉末段会得到 .../ai，再拼 /ai/xxx.html 就成了 /ai/ai/xxx.html。
+        var base = ''
+        try { base = new URL(handoff).origin } catch (e) { base = String(handoff).replace(/\/+$/, '') }
+        var path = /^\/ai\/[A-Za-z0-9_-]+\.html$/.test(location.pathname) ? location.pathname : '/ai/Home.html'
+        var carried = carryQuery()
+        location.assign(base + path + '?live_oauth=' + encodeURIComponent(provider.id) +
+          (carried ? '&' + carried.slice(1) : ''))
+        return
+      }
       message(error.message)
     }).finally(function () { oauthPending = false })
   }
@@ -939,7 +984,33 @@
     }, 600)
   }
 
+  // 推广域交接过来时 URL 带 live_oauth=<provider>：此时已经站在主域上，
+  // 直接续上 OAuth 顶层跳转。顶层跳转不需要用户手势，所以能一步接上，不用让用户再点一次。
+  function resumeOAuth() {
+    var match = /[?&]live_oauth=([a-z]+)/.exec(location.search)
+    if (!match) return false
+    var provider = match[1]
+    // 清掉 live_oauth 后把剩余查询串补成合法形式（&fbclid=... 要还原成 ?fbclid=...），
+    // 否则 history 里的地址会变成 /ai/Home.html&fbclid=...，登录回跳会 404。
+    var rest = location.search.replace(/[?&]live_oauth=[a-z]+/, '')
+    if (rest === '?') rest = ''
+    else if (rest.charAt(0) === '&') rest = '?' + rest.slice(1)
+    try { history.replaceState(null, '', location.pathname + rest) } catch (e) { /* 忽略 */ }
+    post('/socialStart/' + provider, context()).then(function (data) {
+      if (!data || !data.authorize_url) { openLogin({ mode: 'signin' }); return }
+      try { sessionStorage.setItem(OAUTH_BROWSER_KEY, data.browser || '') } catch (e) {}
+      try { localStorage.setItem(OAUTH_BROWSER_KEY, data.browser || '') } catch (e) {}
+      location.assign(data.authorize_url)
+    }).catch(function () {
+      // 主域也起不来就走老路：弹出登录框，至少 Google 按钮在
+      openLogin({ mode: 'signin' })
+    })
+    return true
+  }
+
   function ready() {
+    // 推广域交接回来时先续接 OAuth，不再弹二次登录框
+    if (resumeOAuth()) return
     // 老站弹窗替换先跑：initialize() 依赖 /loginOptions 网络请求，失败时不能连带跳过替换
     try { upgradeLegacyModal() } catch (e) { if (window.console) console.warn('[login] legacy swap failed', e) }
     bindLoginEntries()

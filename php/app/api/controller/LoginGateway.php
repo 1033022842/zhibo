@@ -68,8 +68,22 @@ final class LoginGateway extends BaseController
         if (!preg_match('#^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$#D', $origin)) {
             $origin = $this->request->domain();
         }
-        $url = (new SocialLoginService())->start($provider, $browser, $origin,
-            $this->context(), $this->request->ip());
+        try {
+            $url = (new SocialLoginService())->start($provider, $browser, $origin,
+                $this->context(), $this->request->ip());
+        } catch (BusinessException $e) {
+            // 当前域名没登记 OAuth 回调（推广域普遍如此）：不下发这句报错，改成把用户交回主域登录。
+            // 主域取 redirect_uris 的第一条，即控制台里真正登记过的那个域名。
+            $loginUrl = SocialLoginService::canonicalLoginUrl($provider);
+            if ($loginUrl === '') {
+                throw $e;
+            }
+            return json([
+                'code' => $e->resultCode->value,
+                'msg'  => $e->getMessage(),
+                'data' => ['login_url' => $loginUrl],
+            ])->header(['Cache-Control' => 'no-store']);
+        }
         $cookie = self::COOKIE . '=' . $browser . '; Path=/api/live/; Max-Age=600; HttpOnly; SameSite=Lax';
         if ($this->request->isSsl()) {
             $cookie .= '; Secure';
