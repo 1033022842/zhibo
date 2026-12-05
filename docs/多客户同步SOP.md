@@ -1195,3 +1195,82 @@ Cregis / AIPowerPay 的通道行字段与旧机脚本一致：
 
 - `CharacterPoolCron.php`（池需求回补）只随 `sync_php` 走，kelymi/kiss 仍跑旧 cron；新向导必带 `style`，故新流量本就不进池（`instant=false` 常态），旧库存仍可被旧口径请求领取。
 - kelymi/kiss 的 `lp_platform_config` 无 `character_regen_price` / `character_save_price`，走代码默认 1 / 10。
+
+## 16. kiss 邮箱验证码排查（2026-12-05）
+
+客户反馈「邮箱收不到验证码」。本机没有 kiss 私钥（`~/.ssh/douyin_ops` 不在），改对 `https://kisss.ai` 做黑盒实测（临时邮箱收信）+ 公网 DNS / 送达率检测。
+
+### 16.1 实测矩阵
+
+| 接口 | 传入 | 接口返回 | 是否收到信 | 说明 |
+| --- | --- | --- | --- | --- |
+| `POST /api/live/sendEmailCode` | 未注册邮箱 | `00000 验证码已发送` | ✅ 50s 内 | 注册/绑定码 |
+| `POST /api/live/sendEmailLoginCode` | 未注册邮箱 | `00000` | ✅ 60s 内 | 邮箱登录码 |
+| `POST /api/live/sendPasswordResetCode` | 未注册邮箱 | `00000` + "Request received..." | ❌ 0 封 | 防枚举，非活跃账号不发 |
+
+配套开关：`GET /api/live/registerConfig` → `{"email_verify":false}`（**kiss 注册根本不校验邮箱**）；`GET /api/live/loginOptions` → `email_code:true`、google/discord 开、twitter 关、telegram `Kisss_Login_Bot`。
+
+结论：**发信通道没坏**。"收不到验证码"集中在两条业务分支：
+
+1. 客户在**注册**流程找验证码 —— kiss 注册不要求邮箱验证，本来就没有码。
+2. 客户在**找回密码**流程 —— `php/app/live/controller/Live.php::sendPasswordResetCode` 只在 `$auth && $user && $user['status']==1`（且为 email 认证）时才发，未注册/非 email 注册/被封禁账号**静默不发**，接口依旧返回成功文案。客户拿未注册邮箱或 google/discord/telegram 注册的邮箱去点「忘记密码」，就会一直收不到。
+
+### 16.2 投递链路与认证现状
+
+收到信的原始头：
+
+- `From: Kisss <service@heygirl.live>`、`Return-Path: service@heygirl.live` —— 发信域是 **heygirl.live**，不是 kisss.ai
+- 实际出口 `qy.gn-mail.com (34.102.0.171)`，`X-Mailer: PHPMailer 6.12.0` → 线上走 **SMTP 中继**，未启用 Resend API 分支
+- SPF pass、DKIM pass（`s=dkim d=heygirl.live`，1024-bit）、**DMARC=none**
+
+mail-tester 评分 **7.5/10**（SpamAssassin -2.5）。扣分项：`HTML_OBFUSCATE_90_100=2.0`、`HTML_MIME_NO_HTML_TAG=0.635`、`MIME_HTML_ONLY=0.1` —— 因为 `php/app/live/service/EmailVerifyService.php` 的 `sendEmail()` 正文只有 `您的验证码是：<b>123456</b>，有效期 5 分钟`，没有 `<html>` 包裹、没有纯文本 `AltBody`。
+
+DNS：
+
+```
+heygirl.live                 TXT   v=spf1 include:spf.emaildee.com ~all
+heygirl.live                 MX    mail.emaildee.com
+dkim._domainkey.heygirl.live TXT   1024-bit 公钥
+_dmarc.heygirl.live                （不存在）
+kisss.ai                     TXT   v=spf1 include:spf.efwd.registrar-servers.com ...（转发用）
+kisss.ai _dmarc              TXT   v=DMARC1; p=none
+```
+
+`34.102.0.171` 只命中 `all.s5h.net` 一个弱名单，Spamhaus / Barracuda / SpamCop 均未列 —— **不是出口 IP 被封**，所以换 Resend 也解决不了客户的"收不到"。
+
+### 16.3 代码层缺陷（四站通用）
+
+- `EmailVerifyService::sendEmail()` 丢掉 `$mail->send()` 的返回值，SMTP 真失败时接口照样返回成功，线上无从判断。
+- 找回密码的静默分支没有埋点，客户投诉时只能靠手工重放接口才能分清"没发"还是"发了没到"。
+- 本地 `php/app/common/library/Email.php` 已有 Resend API 兜底（`mail.driver=resend` + `mail.resend_api_key` + `mail.resend_from`，提交 `9824e236`），kiss 未开；当前 SMTP 实测可用，**暂不必切**，留着当机房封端口时的开关。
+
+### 16.4 修复清单（按性价比）
+
+1. **给 heygirl.live 补 DMARC**（DNS 改动，5 分钟，不碰代码），先监控后收紧：
+   `_dmarc.heygirl.live  TXT  "v=DMARC1; p=none; rua=mailto:dmarc@heygirl.live; fo=1"`
+2. **验证码正文补完整 HTML + AltBody**（`EmailVerifyService::sendEmail()`）：`<!DOCTYPE html><html><body>` 包裹 + `$mail->AltBody` 纯文本版，消掉 mail-tester 的 HTML 混淆与 MIME_ONLY 扣分。
+3. **检查 `$mail->send()` 返回值**：失败写 `Log::error` 并抛 `BusinessException(ResultCode::SERVER_ERROR, 'Unable to send email. Please try again later.')`，别再假成功。
+4. **客户侧先核对**：目标邮箱是否已注册、注册方式是否 email、`status` 是否 1；找回密码只有满足条件才发码。
+5. 可选优化：DKIM 换 2048-bit；主题带上品牌（现在是通用「直播平台 - 注册验证码」，容易进推广箱）。
+
+### 16.5 复测方法（无需登录服务器）
+
+```bash
+# 1) 申请临时邮箱（mail.tm）
+curl -s -X POST https://api.mail.tm/accounts -H 'Content-Type: application/json' \
+  -d '{"address":"kiss-test-<rand>@<domain>","password":"Test12345!"}'
+
+# 2) 分别触发三条发码路径
+curl -s -X POST https://kisss.ai/api/live/sendEmailCode \
+  -H 'Content-Type: application/json' -d '{"email":"<上一步地址>"}'
+curl -s -X POST https://kisss.ai/api/live/sendEmailLoginCode \
+  -H 'Content-Type: application/json' -d '{"email":"<上一步地址>"}'
+curl -s -X POST https://kisss.ai/api/live/sendPasswordResetCode \
+  -H 'Content-Type: application/json' -d '{"email":"<上一步地址>"}'
+```
+
+送达率复查：把 `test-<9位随机>@srv1.mail-tester.com` 填进发码接口，结果页 `https://www.mail-tester.com/test-<后缀>`，可看到 SpamAssassin 扣分明细与 DNSBL 命中情况。
+
+### 16.6 一句话结论
+
+kiss 的邮件服务是通的（SMTP 中继 + SPF/DKIM 均过），**注册流程不发验证码**、**找回密码对未注册/非 email 账号静默不发**，这才是客户"收不到"的主因；次要问题是 DMARC 缺失与正文 HTML 不规范（进垃圾箱概率偏高）。修 DMARC + 正文 + send() 返回值即可，无需换服务商。
