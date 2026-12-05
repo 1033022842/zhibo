@@ -1213,7 +1213,7 @@ Cregis / AIPowerPay 的通道行字段与旧机脚本一致：
 结论：**发信通道没坏**。"收不到验证码"集中在两条业务分支：
 
 1. 客户在**注册**流程找验证码 —— kiss 注册不要求邮箱验证，本来就没有码。
-2. 客户在**找回密码**流程 —— `php/app/live/controller/Live.php::sendPasswordResetCode` 只在 `$auth && $user && $user['status']==1`（且为 email 认证）时才发，未注册/非 email 注册/被封禁账号**静默不发**，接口依旧返回成功文案。客户拿未注册邮箱或 google/discord/telegram 注册的邮箱去点「忘记密码」，就会一直收不到。
+2. 客户在**找回密码**流程 —— `php/app/api/controller/Live.php:235` 的 `sendPasswordResetCode()` 只在 `UserAuth` 里存在 email 认证记录、且 `user.status === 1` 时才发码，未注册 / google-discord-telegram 注册 / 被封禁账号**静默不发**，接口依旧返回成功文案（防枚举）。客户拿未注册邮箱或 google/discord/telegram 注册的邮箱去点「忘记密码」，就会一直收不到。
 
 ### 16.2 投递链路与认证现状
 
@@ -1223,7 +1223,7 @@ Cregis / AIPowerPay 的通道行字段与旧机脚本一致：
 - 实际出口 `qy.gn-mail.com (34.102.0.171)`，`X-Mailer: PHPMailer 6.12.0` → 线上走 **SMTP 中继**，未启用 Resend API 分支
 - SPF pass、DKIM pass（`s=dkim d=heygirl.live`，1024-bit）、**DMARC=none**
 
-mail-tester 评分 **7.5/10**（SpamAssassin -2.5）。扣分项：`HTML_OBFUSCATE_90_100=2.0`、`HTML_MIME_NO_HTML_TAG=0.635`、`MIME_HTML_ONLY=0.1` —— 因为 `php/app/live/service/EmailVerifyService.php` 的 `sendEmail()` 正文只有 `您的验证码是：<b>123456</b>，有效期 5 分钟`，没有 `<html>` 包裹、没有纯文本 `AltBody`。
+mail-tester 评分 **7.5/10**（SpamAssassin -2.5）。扣分项：`HTML_OBFUSCATE_90_100=2.0`、`HTML_MIME_NO_HTML_TAG=0.635`、`MIME_HTML_ONLY=0.1` —— 因为**注册码模板** `php/app/live/service/EmailVerifyService.php:213-214`（`sendEmail()`）正文只有 `您的验证码是：<b>123456</b>，有效期 5 分钟`，没有 `<html>` 包裹、也没有纯文本 `AltBody`；登录码（同文件 47-50 行）与找回码（114-117 行）模板已带 `AltBody`。
 
 DNS：
 
@@ -1240,16 +1240,16 @@ kisss.ai _dmarc              TXT   v=DMARC1; p=none
 
 ### 16.3 代码层缺陷（四站通用）
 
-- `EmailVerifyService::sendEmail()` 丢掉 `$mail->send()` 的返回值，SMTP 真失败时接口照样返回成功，线上无从判断。
-- 找回密码的静默分支没有埋点，客户投诉时只能靠手工重放接口才能分清"没发"还是"发了没到"。
+- **注册码模板** `EmailVerifyService::sendEmail()`（202-219 行）只调 `$mail->send()` 不检查返回值，SMTP 返回 false 时接口照样报成功，线上无从判断；登录码（51 行）与找回码（118 行）都会检查并抛 `Unable to send email.`。
+- 找回密码的静默分支（`php/app/api/controller/Live.php:240`）没有埋点日志，客户投诉时只能手工重放接口才能分清"没发"还是"发了没到"。
 - 本地 `php/app/common/library/Email.php` 已有 Resend API 兜底（`mail.driver=resend` + `mail.resend_api_key` + `mail.resend_from`，提交 `9824e236`），kiss 未开；当前 SMTP 实测可用，**暂不必切**，留着当机房封端口时的开关。
 
 ### 16.4 修复清单（按性价比）
 
 1. **给 heygirl.live 补 DMARC**（DNS 改动，5 分钟，不碰代码），先监控后收紧：
    `_dmarc.heygirl.live  TXT  "v=DMARC1; p=none; rua=mailto:dmarc@heygirl.live; fo=1"`
-2. **验证码正文补完整 HTML + AltBody**（`EmailVerifyService::sendEmail()`）：`<!DOCTYPE html><html><body>` 包裹 + `$mail->AltBody` 纯文本版，消掉 mail-tester 的 HTML 混淆与 MIME_ONLY 扣分。
-3. **检查 `$mail->send()` 返回值**：失败写 `Log::error` 并抛 `BusinessException(ResultCode::SERVER_ERROR, 'Unable to send email. Please try again later.')`，别再假成功。
+2. **注册码模板补完整 HTML + AltBody**（`EmailVerifyService::sendEmail()`，202-219 行）：`<!DOCTYPE html><html><body>` 包裹 + `$mail->AltBody` 纯文本版，消掉 mail-tester 的 HTML 混淆与 MIME_ONLY 扣分。
+3. **`sendEmail()` 检查 `$mail->send()` 返回值**：失败写 `Log::error` 并抛 `BusinessException(ResultCode::SERVER_ERROR, 'Unable to send email. Please try again later.')`，别再假成功。
 4. **客户侧先核对**：目标邮箱是否已注册、注册方式是否 email、`status` 是否 1；找回密码只有满足条件才发码。
 5. 可选优化：DKIM 换 2048-bit；主题带上品牌（现在是通用「直播平台 - 注册验证码」，容易进推广箱）。
 
@@ -1273,4 +1273,4 @@ curl -s -X POST https://kisss.ai/api/live/sendPasswordResetCode \
 
 ### 16.6 一句话结论
 
-kiss 的邮件服务是通的（SMTP 中继 + SPF/DKIM 均过），**注册流程不发验证码**、**找回密码对未注册/非 email 账号静默不发**，这才是客户"收不到"的主因；次要问题是 DMARC 缺失与正文 HTML 不规范（进垃圾箱概率偏高）。修 DMARC + 正文 + send() 返回值即可，无需换服务商。
+kiss 的邮件服务是通的（SMTP 中继 + SPF/DKIM 均过，暂不需要换 Resend）：**注册流程不发验证码**（`email_verify=false`）、**找回密码对未注册/非 email/被封账号静默不发**，这两条才是客户"收不到"的主因；次要问题是 heygirl.live 缺 DMARC、注册码正文 HTML 不规范（进垃圾箱概率偏高），以及 `sendEmail()` 不检查 `send()` 返回值（真失败也报成功）。先补 DMARC + 正文 + 返回值检查，再按 16.5 用临时邮箱复测。
