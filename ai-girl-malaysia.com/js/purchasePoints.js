@@ -468,7 +468,7 @@
                 var title = isWallet ? 'WisonPay' : fc.name
                 // 右侧已有品牌标/货币符号时，标题里不再重复币种
                 var unitText = (isWallet || marks.length) ? '' : (unit !== '' ? ' · ' + pmClean(unit) : '')
-                html += '<button type="button" class="pm-row" data-pm-method="cash" data-pm-fiat="' + parseInt(fc.id, 10) + '">' +
+                html += '<button type="button" class="pm-row" data-pm-method="cash" data-pm-fiat="' + parseInt(fc.id, 10) + '" data-pm-gw="' + pmClean(fc.gateway || '') + '">' +
                     '<span class="pm-row-text">' + pmClean(title) + unitText + '</span>' +
                     (marks.length ? '<span class="pm-row-icons">' + fiatMarksHtml(marks) + '</span>' : '') +
                     '</button>'
@@ -663,6 +663,61 @@
         })
     }
 
+    /**
+     * 卡收银台通道直接下单：不再跳 CryptoPay 中转页，建单后立刻跳网关收银台
+     * 参数与 CryptoPay 的 createFiatOrder 保持一致（amount 是 USD 标价，服务端按后台汇率折算本币）
+     */
+    function payFiatDirect(fiatId) {
+        if (loading || !selected) return
+        if (!token()) {
+            toast('Please log in first')
+            location.href = './Login.html?redirect=' + encodeURIComponent(location.pathname + location.search)
+            return
+        }
+        loading = true
+        $('#tk-payment-modal .pm-row, #tk-payment-modal .pm-chip').attr('disabled', true).css('opacity', .6)
+        var payload = {
+            fiat_channel_id: parseInt(fiatId, 10),
+            amount: (typeof selected.amount === 'number') ? selected.amount : selected.price
+        }
+        if (selected.packageId) {
+            payload.package_id = selected.packageId
+        } else if (selected.tokens) {
+            payload.tokens = selected.tokens
+        }
+        api(RECHARGE_BASE + '/submit', {
+            method: 'POST',
+            data: payload
+        }).done(function (res) {
+            if (typeof res === 'string') res = JSON.parse(res)
+            if (res.code !== '00000' || !res.data) {
+                toast(res.msg || 'Create order failed')
+                return
+            }
+            var payUrl = res.data.pay_url || ''
+            if (!payUrl) {
+                toast('Payment url unavailable')
+                return
+            }
+            try {
+                if (window.SugusTrackEvt) {
+                    window.SugusTrackEvt('pay_order', {
+                        order_no: res.data.order_no,
+                        amount: res.data.pay_amount,
+                        gateway: 'fiat'
+                    })
+                }
+            } catch (e) {}
+            savePending(res.data.order_no, payUrl)
+            location.href = payUrl
+        }).fail(function () {
+            toast('Network error, please retry')
+        }).always(function () {
+            loading = false
+            $('#tk-payment-modal .pm-row, #tk-payment-modal .pm-chip').removeAttr('disabled').css('opacity', 1)
+        })
+    }
+
     // ---------- 支付回跳 ----------
     var TK_PENDING_KEY = 'tk_pending_order'
     // 网关回调是服务端即时推送，正常几秒内就到；连续几次还没支付就按失败提示
@@ -811,7 +866,14 @@
             }
             var fid = $(this).attr('data-pm-fiat')
             if (method === 'cash' && fid) {
-                location.href = base + '&fiat_id=' + encodeURIComponent(fid)
+                // 需要付款人信息的通道（WisonPay/HissPay）仍走站内收款页填表；
+                // 其余卡收银台通道（skytrade/bitpay/…）直接建单跳网关，省掉中间页
+                var gw = String($(this).attr('data-pm-gw') || '')
+                if (gw === 'wisonpay' || gw === 'hisspay') {
+                    location.href = base + '&fiat_id=' + encodeURIComponent(fid)
+                    return
+                }
+                payFiatDirect(fid)
             }
         })
         // 卡组织切换：只改默认通道，真正发起支付仍点信用卡格子

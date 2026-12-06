@@ -234,7 +234,7 @@
                 var title = isWallet ? 'WisonPay' : fc.name
                 // 右侧已有品牌标/货币符号时，标题里不再重复币种
                 var unitText = (isWallet || marks.length) ? '' : (unit !== '' ? ' · ' + pmClean(unit) : '')
-                html += '<button type="button" class="pm-row" data-pm-method="cash" data-pm-fiat="' + parseInt(fc.id, 10) + '">' +
+                html += '<button type="button" class="pm-row" data-pm-method="cash" data-pm-fiat="' + parseInt(fc.id, 10) + '" data-pm-gw="' + pmClean(fc.gateway || '') + '">' +
                     '<span class="pm-row-text">' + pmClean(title) + unitText + '</span>' +
                     (marks.length ? '<span class="pm-row-icons">' + fiatMarksHtml(marks) + '</span>' : '') +
                     '</button>'
@@ -612,7 +612,14 @@
                 cryptoPayLevel(m.level)
             } else if (method === 'cash') {
                 var fid = $(this).attr('data-pm-fiat')
-                if (fid) { fiatPay(fid, m.level) }
+                if (!fid) { return }
+                // 需要付款人信息的通道仍走站内收款页；卡收银台通道直接建单跳网关
+                var gw = String($(this).attr('data-pm-gw') || '')
+                if (gw === 'wisonpay' || gw === 'hisspay') {
+                    fiatPay(fid, m.level)
+                    return
+                }
+                fiatPayDirect(fid, m.level)
             }
         })
         // 卡组织切换：只改默认通道，真正发起支付仍点信用卡格子
@@ -678,6 +685,48 @@
         }
         location.href = './CryptoPay.html?kind=vip&fiat_id=' + encodeURIComponent(fiatId) +
             '&plan_id=' + encodeURIComponent(plan.id)
+    }
+
+    /**
+     * 卡收银台通道直接下单：不再跳 CryptoPay 中转页，建单后立刻跳网关收银台
+     * 与 CryptoPay 的 createFiatOrder 一致：/vip/order + fiat_channel_id，服务端按汇率折算
+     */
+    function fiatPayDirect(fiatId, level) {
+        if (!token) {
+            toast('Please log in first')
+            setTimeout(function () { location.href = './Login.html?redirect=' + encodeURIComponent(location.pathname + location.search) }, 900)
+            return
+        }
+        var sel = readSelection(level)
+        var plan = findPlan(level, sel.months, sel.tokens)
+        if (!plan) {
+            toast('Please choose a plan first')
+            return
+        }
+        var loadIdx = layer.load(1, { shade: [.1, '#fff'] })
+        $.ajax({
+            url: base + '/vip/order',
+            method: 'POST',
+            headers: Object.assign({ 'Content-Type': 'application/json' }, h()),
+            data: JSON.stringify({ plan_id: plan.id, fiat_channel_id: parseInt(fiatId, 10) }),
+            dataType: 'json',
+            timeout: API_TIMEOUT,
+        }).done(function (r) {
+            layer.close(loadIdx)
+            if (r && (r.code === 'A0100' || r.code === 'A0101')) { backToLogin(r.msg); return }
+            if (r && r.code === '00000' && r.data && r.data.pay_url) {
+                savePending(r.data.order_no, r.data.pay_url)
+                location.href = r.data.pay_url
+                return
+            }
+            // 拿不到直链（需要填付款人信息的通道）就退回站内收款页
+            fiatPay(fiatId, level)
+        }).fail(function (xhr) {
+            layer.close(loadIdx)
+            var res = xhr && xhr.responseJSON
+            if (res && (res.code === 'A0100' || res.code === 'A0101')) { backToLogin(res.msg); return }
+            fiatPay(fiatId, level)
+        })
     }
 
     function payLevel(level, gateway, gcode) {
