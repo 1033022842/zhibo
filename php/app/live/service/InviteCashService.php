@@ -29,6 +29,8 @@ final class InviteCashService
     public const BIZ_WITHDRAW_REFUND = 'withdraw_refund';
     public const BIZ_WITHDRAW_PAID   = 'withdraw_paid';
     public const BIZ_REVERSE         = 'reverse';
+    public const BIZ_VIP_REWARD      = 'vip_reward';
+    public const BIZ_PENDING_RELEASE = 'pending_release';
 
     /** 提现单状态 */
     public const ST_PENDING  = 0;
@@ -111,8 +113,59 @@ final class InviteCashService
      *
      * @return array{balance_usd:float,frozen_usd:float,total_in_usd:float,total_out_usd:float}
      */
+    /**
+     * 把到期的「待生效」奖励结转到可用余额
+     */
+    public function settleDue(int $userId): void
+    {
+        $db = Db::connect('live_mysql');
+        $row = $db->table('lp_invite_cash_account')->where('user_id', $userId)->find();
+        if (!$row) {
+            return;
+        }
+        $pending = round((float) ($row['pending_usd'] ?? 0), 2);
+        $due     = (string) ($row['pending_due_at'] ?? '');
+        if ($pending <= 0 || $due === '' || strtotime($due) > time()) {
+            return;
+        }
+
+        $db->startTrans();
+        try {
+            $locked = $db->table('lp_invite_cash_account')->where('user_id', $userId)->lock(true)->find() ?: [];
+            $pending = round((float) ($locked['pending_usd'] ?? 0), 2);
+            if ($pending <= 0) {
+                $db->commit();
+                return;
+            }
+            $before = round((float) ($locked['balance_usd'] ?? 0), 2);
+            $after  = round($before + $pending, 2);
+            $db->table('lp_invite_cash_account')->where('user_id', $userId)->update([
+                'balance_usd'     => $after,
+                'pending_usd'     => 0,
+                'pending_due_at'  => null,
+                'updated_at'      => date('Y-m-d H:i:s'),
+            ]);
+            $db->table('lp_invite_cash_ledger')->insert([
+                'user_id'        => $userId,
+                'direction'      => 1,
+                'amount_usd'     => $pending,
+                'balance_before' => $before,
+                'balance_after'  => $after,
+                'biz_type'       => self::BIZ_PENDING_RELEASE,
+                'biz_id'         => 0,
+                'remark'         => '待生效奖励到期结转',
+                'created_at'     => date('Y-m-d H:i:s'),
+            ]);
+            $db->commit();
+        } catch (\Throwable $e) {
+            $db->rollback();
+            Log::error('[invite-cash] 结转失败 uid=' . $userId . ' err=' . $e->getMessage());
+        }
+    }
+
     public function account(int $userId): array
     {
+        $this->settleDue($userId);
         $db  = Db::connect('live_mysql');
         $now = date('Y-m-d H:i:s');
         $row = $db->table('lp_invite_cash_account')->where('user_id', $userId)->find();
@@ -137,6 +190,8 @@ final class InviteCashService
         return [
             'balance_usd'   => round((float) ($row['balance_usd'] ?? 0), 2),
             'frozen_usd'    => round((float) ($row['frozen_usd'] ?? 0), 2),
+            'pending_usd'   => round((float) ($row['pending_usd'] ?? 0), 2),
+            'pending_due_at' => (string) ($row['pending_due_at'] ?? ''),
             'total_in_usd'  => round((float) ($row['total_in_usd'] ?? 0), 2),
             'total_out_usd' => round((float) ($row['total_out_usd'] ?? 0), 2),
         ];
@@ -145,7 +200,7 @@ final class InviteCashService
     /**
      * 入账（佣金 / 提现退回）
      */
-    public function credit(int $userId, float $amountUsd, string $bizType, int $bizId = 0, string $remark = ''): float
+    public function credit(int $userId, float $amountUsd, string $bizType, int $bizId = 0, string $remark = '', bool $hold = false): float
     {
         $amountUsd = round($amountUsd, 2);
         if ($userId <= 0 || $amountUsd <= 0) {
@@ -171,14 +226,26 @@ final class InviteCashService
             }
 
             $before = round((float) ($row['balance_usd'] ?? 0), 2);
-            $after  = round($before + $amountUsd, 2);
-            $isIncome = $bizType === self::BIZ_COMMISSION;
-
-            $db->table('lp_invite_cash_account')->where('user_id', $userId)->update([
+            $after  = round($before + ($hold ? 0 : $amountUsd), 2);
+            $isIncome = in_array($bizType, [self::BIZ_COMMISSION, self::BIZ_VIP_REWARD], true);
+            $update = [
                 'balance_usd'  => $after,
                 'total_in_usd' => $isIncome ? round((float) ($row['total_in_usd'] ?? 0) + $amountUsd, 2) : (float) ($row['total_in_usd'] ?? 0),
                 'updated_at'   => date('Y-m-d H:i:s'),
-            ]);
+            ];
+            if ($hold) {
+                $days = max(0, (int) WalletService::config('invite_cash_hold_days', '7'));
+                $due  = date('Y-m-d H:i:s', time() + $days * 86400);
+                // 多笔待生效取最晚到期，避免提前放款
+                $prev = (string) ($row['pending_due_at'] ?? '');
+                if ($prev !== '' && strtotime($prev) > strtotime($due)) {
+                    $due = $prev;
+                }
+                $update['pending_usd']    = round((float) ($row['pending_usd'] ?? 0) + $amountUsd, 2);
+                $update['pending_due_at'] = $due;
+            }
+
+            $db->table('lp_invite_cash_account')->where('user_id', $userId)->update($update);
 
             $db->table('lp_invite_cash_ledger')->insert([
                 'user_id'        => $userId,
@@ -513,6 +580,20 @@ final class InviteCashService
         }
     }
 
+    /**
+     * 以代币数量申请提现（页面按代币计价，内部换算 USD）
+     */
+    public function applyTokens(int $userId, float $tokens, string $network, string $address): array
+    {
+        $tokens = round($tokens, 2);
+        if ($tokens <= 0) {
+            throw new BusinessException(ResultCode::PARAM_ERROR, 'Invalid withdrawal amount.');
+        }
+        $usd = round($tokens * self::tokenUsdRate(), 2);
+
+        return $this->apply($userId, $usd, $network, $address);
+    }
+
     public function records(int $userId, int $page = 1, int $pageSize = 20): array
     {
         $db = Db::connect('live_mysql');
@@ -541,10 +622,18 @@ final class InviteCashService
     {
         $acc = $this->account($userId);
 
+        $tokenUsd = self::tokenUsdRate();
+        $toTokens = static fn (float $usd): float => round($usd / max(0.000001, $tokenUsd), 2);
+
         return [
             'enabled'      => self::enabled(),
             'mode'         => $this->mode($userId),
             'balance'      => $acc['balance_usd'],
+            'balance_tokens' => $toTokens((float) $acc['balance_usd']),
+            'pending'      => $acc['pending_usd'],
+            'pending_tokens' => $toTokens((float) $acc['pending_usd']),
+            'pending_due_at' => $acc['pending_due_at'],
+            'min_tokens'   => $toTokens(self::minWithdrawUsd()),
             'frozen'       => $acc['frozen_usd'],
             'total_in'     => $acc['total_in_usd'],
             'total_out'    => $acc['total_out_usd'],

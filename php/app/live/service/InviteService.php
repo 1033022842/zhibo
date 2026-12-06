@@ -231,8 +231,57 @@ final class InviteService
      *
      * 由 VipService::activate() 调用；内部已兜异常，失败只记日志，不影响开通
      */
-    public function onVipActivated(int $userId): void
+    /**
+     * 被邀请人会员退款/撤销：扣回双方的首单奖励（现金账户不足时扣到 0）
+     */
+    public function onVipRevoked(int $userId): void
     {
+        $db     = Db::connect('live_mysql');
+        $record = $db->table('lp_invite_record')->where('invitee_id', $userId)->find();
+        if (!$record || empty($record['reward_at']) || $record['reward_at'] === null) {
+            return;
+        }
+
+        $amount    = (float) ($record['reward_tokens'] ?? 0);
+        $inviterId = (int) $record['inviter_id'];
+        $cash      = InviteCashService::enabled();
+        $usd       = round($amount * InviteCashService::tokenUsdRate(), 2);
+
+        foreach ([$inviterId, $userId] as $uid) {
+            if ($uid <= 0 || $amount <= 0) {
+                continue;
+            }
+            try {
+                if ($cash && (new InviteCashService())->mode($uid) === 'cash') {
+                    (new InviteCashService())->reverse(
+                        $uid,
+                        $usd,
+                        (int) $record['id'],
+                        '会员退款扣回邀请奖励'
+                    );
+                } else {
+                    $wallet  = new WalletService();
+                    $balance = (float) $wallet->balance($uid);
+                    $take    = min($amount, $balance);
+                    if ($take > 0) {
+                        $wallet->debit($uid, $take, 'invite_reward_revoke', (int) $record['id'], '会员退款扣回邀请奖励');
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::error('[invite] 扣回奖励失败 uid=' . $uid . ' err=' . $e->getMessage());
+            }
+        }
+
+        $db->table('lp_invite_record')->where('id', (int) $record['id'])
+            ->update(['reward_at' => null, 'reward_available_at' => null, 'reward_tokens' => 0, 'updated_at' => date('Y-m-d H:i:s')]);
+    }
+
+    public function onVipActivated(int $userId, float $orderUsd = 0, string $orderNo = ''): void
+    {
+        if ($orderUsd <= 0) {
+            // 没有金额（后台手工开通等）不发奖励，避免被当成免费发币入口
+            return;
+        }
         $db     = Db::connect('live_mysql');
         $record = $db->table('lp_invite_record')->where('invitee_id', $userId)->find();
         if (!$record) {
@@ -245,7 +294,18 @@ final class InviteService
                 ->update(['premium_at' => $now, 'updated_at' => $now]);
         }
 
-        $amount = self::rewardTokens();
+        // 奖励 = 首单金额 × 比例，单边封顶 cap；不再用固定 100 代币
+        $rate = max(0.0, min(1.0, (float) WalletService::config('invite_vip_reward_rate', '0.15')));
+        $cap  = max(0.0, (float) WalletService::config('invite_vip_reward_cap', '100'));
+        $tokenUsd = InviteCashService::tokenUsdRate();
+        if ($rate <= 0 || $cap <= 0) {
+            return;
+        }
+        if ($tokenUsd <= 0) {
+            return;
+        }
+        $amount = round($orderUsd * $rate / $tokenUsd, 2);
+        $amount = min($amount, $cap);
         if ($amount <= 0 || !empty($record['reward_at'])) {
             return;
         }
@@ -258,6 +318,12 @@ final class InviteService
             return;
         }
 
+        $cashEnabled = InviteCashService::enabled();
+        $holdDays    = max(0, (int) WalletService::config('invite_cash_hold_days', '7'));
+        $availableAt = date('Y-m-d H:i:s', time() + $holdDays * 86400);
+        $db->table('lp_invite_record')->where('id', (int) $record['id'])
+            ->update(['reward_available_at' => $availableAt]);
+
         $wallet = new WalletService();
         $pairs  = [
             [(int) $record['inviter_id'], self::BIZ_INVITER, '邀请好友成为高级会员'],
@@ -265,7 +331,19 @@ final class InviteService
         ];
         foreach ($pairs as [$uid, $bizType, $remark]) {
             try {
-                $wallet->credit($uid, $amount, $bizType, (int) $record['id'], $remark);
+                if ($cashEnabled && (new InviteCashService())->mode($uid) === 'cash') {
+                    // 现金账户：奖励延迟 holdDays 天可提，覆盖退款期
+                    (new InviteCashService())->credit(
+                        $uid,
+                        round($amount * max(0.000001, InviteCashService::tokenUsdRate()), 2),
+                        InviteCashService::BIZ_VIP_REWARD,
+                        (int) $record['id'],
+                        $remark . '（' . $orderNo . '）',
+                        true
+                    );
+                } else {
+                    $wallet->credit($uid, $amount, $bizType, (int) $record['id'], $remark);
+                }
             } catch (\Throwable $e) {
                 Log::error('[invite] 发奖失败 record=' . $record['id'] . ' uid=' . $uid . ' err=' . $e->getMessage());
             }
@@ -275,7 +353,7 @@ final class InviteService
     /**
      * 好友充值到账：给直接邀请人（一级）发充值佣金
      *
-     * 佣金 = 实付 USD × 返佣比例 ÷ 代币美元单价（diamond_to_usdt_rate），以代币入账。
+     * 佣金 = 实付 USD × 返佣比例 ÷ 代币美元单价（按套餐零售价折算，见 InviteCashService::tokenUsdRate），以代币入账。
      * 由 RechargeService::settleOrder() 在订单结算时调用；同一订单只发一次（uk_order 兜底），
      * 单价/比例取当时值，后续调整比例不影响已发佣金。
      */
@@ -345,7 +423,7 @@ final class InviteService
         }
 
         // 代币美元单价：1 代币 = 多少 USDT（与提现口径一致）
-        $tokenUsd = (float) WalletService::config('diamond_to_usdt_rate', '0.01');
+        $tokenUsd = InviteCashService::tokenUsdRate();
         if ($tokenUsd <= 0) {
             return;
         }

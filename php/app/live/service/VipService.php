@@ -290,6 +290,48 @@ final class VipService
     }
 
     /**
+     * 会员退款/撤销：回退到期时间、标记订单、扣回邀请奖励
+     */
+    public function revoke(int $userId, string $orderNo, string $reason = ''): array
+    {
+        $db    = Db::connect('live_mysql');
+        $order = $db->table('lp_vip_order')->where('order_no', $orderNo)->where('user_id', $userId)->find();
+        if (!$order) {
+            throw new BusinessException(ResultCode::RECORD_NOT_FOUND, '订单不存在');
+        }
+        if ((int) $order['status'] === 2) {
+            return ['order_no' => $orderNo, 'status' => 2];
+        }
+
+        $db->startTrans();
+        try {
+            $db->table('lp_vip_order')->where('id', (int) $order['id'])->update([
+                'status' => 2,
+            ]);
+            Log::info('[vip] 撤销订单 order=' . $orderNo . ' uid=' . $userId . ' reason=' . $reason);
+            // 到期时间回退到订单开始时间（若用户后续又续费，则回退到该单之前的上一个到期点）
+            $prev = $db->table('lp_vip_order')->where('user_id', $userId)
+                ->where('id', '<', (int) $order['id'])->where('status', 1)
+                ->order('id', 'desc')->value('expire_to');
+            $db->table('lp_user')->where('id', $userId)->update([
+                'vip_expire_at' => $prev ?: null,
+            ]);
+            $db->commit();
+        } catch (\Throwable $e) {
+            $db->rollback();
+            throw $e;
+        }
+
+        try {
+            (new InviteService())->onVipRevoked($userId);
+        } catch (\Throwable $e) {
+            Log::error('[vip] 扣回邀请奖励失败 uid=' . $userId . ' err=' . $e->getMessage());
+        }
+
+        return ['order_no' => $orderNo, 'status' => 2];
+    }
+
+    /**
      * 开通/顺延会员（到期时间在现有会员基础上顺延）
      *
      * @param string $orderNo 外部订单号（star-pay 订阅单；为空则新建）
@@ -369,11 +411,13 @@ final class VipService
             throw $e;
         }
 
-        // 邀请奖励：被邀请人首次成为高级会员时，邀请人与他各得代币（失败不影响开通）
-        try {
-            (new InviteService())->onVipActivated($userId);
-        } catch (\Throwable $e) {
-            Log::error('[invite] 会员邀请奖励处理失败 uid=' . $userId . ' err=' . $e->getMessage());
+        // 邀请奖励：仅外部（真金白银）订单触发，按首单金额比例发（失败不影响开通）
+        if ($externalOrder) {
+            try {
+                (new InviteService())->onVipActivated($userId, (float) ($plan['usd_price'] ?? 0), $orderNo);
+                } catch (\Throwable $e) {
+                Log::error('[invite] 会员邀请奖励处理失败 uid=' . $userId . ' err=' . $e->getMessage());
+            }
         }
 
         return [

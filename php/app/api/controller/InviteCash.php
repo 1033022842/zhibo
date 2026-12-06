@@ -59,11 +59,18 @@ final class InviteCash extends BaseController
      */
     public function withdraw()
     {
+        $tokens  = (float) $this->request->post('tokens', 0);
         $usd     = (float) $this->request->post('usd', 0);
         $network = (string) $this->request->post('network', 'TRC20');
         $address = (string) $this->request->post('address', '');
+        $userId  = $this->getAuthUserId();
 
-        return $this->jsonSuccess($this->service->apply($this->getAuthUserId(), $usd, $network, $address), 'Submitted');
+        // 页面按「代币数量」提交；兼容旧的 usd 参数
+        $res = $tokens > 0
+            ? $this->service->applyTokens($userId, $tokens, $network, $address)
+            : $this->service->apply($userId, $usd, $network, $address);
+
+        return $this->jsonSuccess($res, 'Submitted');
     }
 
     /**

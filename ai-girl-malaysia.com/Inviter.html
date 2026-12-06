@@ -156,6 +156,8 @@
 .inv-cash-cell-label{font-size:11.5px;line-height:1.4;color:rgba(255,255,255,.5);margin:0 0 6px}
 .inv-cash-cell-value{font-size:20px;line-height:1.1;font-weight:700;color:#fff;margin:0;font-family:Poppins,sans-serif;word-break:break-all}
 .inv-cash-cell-value.is-green{color:#4ade80}
+.inv-cash-sub{font-size:11px;line-height:1.5;color:rgba(255,255,255,.42);margin:4px 0 0}
+.inv-cash-convert{font-size:12px;line-height:1.6;color:#f472b6;margin:6px 0 0;min-height:18px}
 .inv-cash-actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
 .inv-cash-btn{flex:1 1 150px;height:42px;border-radius:10px;border:1px solid #3a3a3a;background:#1d1d1d;color:#fff;font-size:13px;font-weight:600;font-family:Poppins,sans-serif;cursor:pointer;transition:border-color .2s ease,opacity .2s ease}
 .inv-cash-btn:hover{border-color:#5a5a5a}
@@ -938,34 +940,32 @@
         <p class="inv-section-title" style="margin:0">Cash rewards</p>
         <span class="inv-cash-badge" id="invite-cash-mode-badge">Earning tokens</span>
       </div>
-      <p class="inv-cash-note">Switch to cash and every commission your friends generate is paid into a cash balance — withdraw it as USDT, or convert it back to tokens at any time.</p>
+      <p class="inv-cash-note">Your commission is credited in tokens. Submit a withdrawal request and we pay the equivalent amount out as USDT.</p>
 
       <div class="inv-cash-grid">
         <div class="inv-cash-cell">
-          <p class="inv-cash-cell-label">Cash balance</p>
-          <p class="inv-cash-cell-value is-green" id="invite-cash-balance">$0.00</p>
+          <p class="inv-cash-cell-label">Available tokens</p>
+          <p class="inv-cash-cell-value is-green" id="invite-cash-balance">0</p>
+          <p class="inv-cash-sub" id="invite-cash-balance-usd">≈ $0.00</p>
         </div>
         <div class="inv-cash-cell">
           <p class="inv-cash-cell-label">Pending review</p>
-          <p class="inv-cash-cell-value" id="invite-cash-frozen">$0.00</p>
+          <p class="inv-cash-cell-value" id="invite-cash-frozen">0</p>
+          <p class="inv-cash-sub" id="invite-cash-frozen-usd">≈ $0.00</p>
         </div>
         <div class="inv-cash-cell">
-          <p class="inv-cash-cell-label">Total cash earned</p>
-          <p class="inv-cash-cell-value" id="invite-cash-total">$0.00</p>
+          <p class="inv-cash-cell-label">Total earned</p>
+          <p class="inv-cash-cell-value" id="invite-cash-total">0</p>
+          <p class="inv-cash-sub" id="invite-cash-total-usd">≈ $0.00</p>
         </div>
       </div>
 
-      <div class="inv-cash-actions">
-        <button type="button" class="inv-cash-btn is-primary" id="invite-cash-withdraw-toggle">Withdraw cash</button>
-        <button type="button" class="inv-cash-btn" id="invite-cash-convert-toggle">Convert to tokens</button>
-        <button type="button" class="inv-cash-btn" id="invite-cash-mode-toggle">Switch to cash</button>
-      </div>
-
-      <div class="inv-cash-form" id="invite-cash-withdraw-form">
-        <p class="inv-cash-hint" id="invite-cash-withdraw-hint">Minimum $100 per request · paid in USDT (TRC20 / ERC20 / BEP20) · arrives in 7–15 days after approval.</p>
+      <div class="inv-cash-form is-open" id="invite-cash-withdraw-form">
+        <p class="inv-cash-hint" id="invite-cash-withdraw-hint">Minimum withdrawal applies · paid in USDT (TRC20 / ERC20 / BEP20) · arrives in 7–15 days after approval.</p>
         <div class="inv-cash-field">
-          <label for="invite-cash-withdraw-amount">Amount (USD)</label>
-          <input id="invite-cash-withdraw-amount" type="number" min="100" step="0.01" inputmode="decimal" placeholder="100.00">
+          <label for="invite-cash-withdraw-amount">Amount (tokens)</label>
+          <input id="invite-cash-withdraw-amount" type="number" min="0" step="1" inputmode="decimal" placeholder="0">
+          <p class="inv-cash-convert" id="invite-cash-withdraw-converted"></p>
         </div>
         <div class="inv-cash-field">
           <label for="invite-cash-withdraw-network">Network</label>
@@ -979,28 +979,19 @@
           <label for="invite-cash-withdraw-address">USDT wallet address</label>
           <input id="invite-cash-withdraw-address" type="text" spellcheck="false" autocomplete="off" placeholder="Your USDT address">
         </div>
-        <button type="button" class="inv-cash-submit" id="invite-cash-withdraw-submit">Submit request</button>
-      </div>
-
-      <div class="inv-cash-form" id="invite-cash-convert-form">
-        <p class="inv-cash-hint" id="invite-cash-convert-hint">Convert cash to tokens instantly. Cash can be converted to tokens, but tokens cannot be converted back to cash.</p>
-        <div class="inv-cash-field">
-          <label for="invite-cash-convert-amount">Amount (USD)</label>
-          <input id="invite-cash-convert-amount" type="number" min="1" step="0.01" inputmode="decimal" placeholder="10.00">
-        </div>
-        <button type="button" class="inv-cash-submit" id="invite-cash-convert-submit">Convert to tokens</button>
+        <button type="button" class="inv-cash-submit" id="invite-cash-withdraw-submit">Submit withdrawal request</button>
       </div>
 
       <ul class="inv-cash-rules">
         <li>Commission is calculated from what your friends actually paid in USD, at the rate shown above.</li>
         <li>Cash is reviewed manually. Once approved we transfer USDT on-chain and log the transaction hash here.</li>
-        <li>Withdrawals below the minimum stay in your cash balance until you reach it.</li>
+        <li>Withdrawals below the minimum stay in your balance until you reach it.</li>
         <li>Refunded or charged-back orders have the related commission deducted.</li>
       </ul>
 
       <div class="inv-cash-records">
         <div class="inv-records-head">
-          <p class="inv-section-title" style="margin:0">Cash requests</p>
+          <p class="inv-section-title" style="margin:0">Withdrawal requests</p>
           <span class="inv-records-count" id="invite-cash-records-count">0</span>
         </div>
         <div class="inv-records-box" id="invite-cash-records-list"></div>
@@ -1526,7 +1517,7 @@ document.addEventListener('click', function (e) {
           '<span class="inv-record-date">' + escHtml(sub) + ' · ' + escHtml(fmtDate(r.created_at)) + '</span>' +
         '</span>' +
         '<span class="inv-record-badge ' + cls + '">' + escHtml(String(r.status_text || 'Under review')) + '</span>' +
-        '<span class="inv-record-reward">' + money(r.usd_amount) + '</span>' +
+        '<span class="inv-record-reward">' + fmtTokens(Math.round((Number(r.usd_amount || 0)) / (cashState.rate || 0.1))) + ' tokens</span>' +
         '</div>'
     }).join('')
   }
@@ -1540,54 +1531,68 @@ document.addEventListener('click', function (e) {
     card.hidden = false
 
     cashState.mode = String(payoutMode || cash.mode || 'token') === 'cash' ? 'cash' : 'token'
-    cashState.balance = Number(cash.balance || 0)
-    cashState.min = Number(cash.min_withdraw || 100)
+    cashState.rate = Number(cash.token_usd || 0.1)
+    cashState.balance = Number(cash.balance_tokens || 0)
+    cashState.min = Number(cash.min_tokens || 0)
 
     var badge = document.getElementById('invite-cash-mode-badge')
     if (badge) {
       badge.textContent = cashState.mode === 'cash' ? 'Earning cash' : 'Earning tokens'
       badge.className = 'inv-cash-badge' + (cashState.mode === 'cash' ? '' : ' is-token')
     }
-    var modeBtn = document.getElementById('invite-cash-mode-toggle')
-    if (modeBtn) modeBtn.textContent = cashState.mode === 'cash' ? 'Switch to tokens' : 'Switch to cash'
 
-    var balEl = document.getElementById('invite-cash-balance')
-    if (balEl) balEl.textContent = money(cash.balance)
-    var frozenEl = document.getElementById('invite-cash-frozen')
-    if (frozenEl) frozenEl.textContent = money(cash.frozen)
-    var totalEl2 = document.getElementById('invite-cash-total')
-    if (totalEl2) totalEl2.textContent = money(cash.total_in)
+    setText('invite-cash-balance', fmtTokens(cashState.balance))
+    setText('invite-cash-balance-usd', '≈ ' + money(cash.balance))
+    var tokenUsd = cashState.rate || 0.1
+    setText('invite-cash-frozen', fmtTokens(cash.pending_tokens != null ? cash.pending_tokens : Number(cash.frozen || 0) / tokenUsd))
+    setText('invite-cash-frozen-usd', '≈ ' + money(cash.pending != null ? cash.pending : cash.frozen))
+    setText('invite-cash-total', fmtTokens(Number(cash.total_in || 0) / tokenUsd))
+    setText('invite-cash-total-usd', '≈ ' + money(cash.total_in))
 
     var hint = document.getElementById('invite-cash-withdraw-hint')
     if (hint) {
-      hint.textContent = 'Minimum ' + money(cashState.min) + ' per request · paid in USDT (TRC20 / ERC20 / BEP20) · arrives in ' +
+      hint.textContent = (cashState.min > 0 ? 'Minimum ' + fmtTokens(cashState.min) + ' tokens' : 'No minimum') +
+        ' per request · paid in USDT (TRC20 / ERC20 / BEP20) · arrives in ' +
         (cash.payout_days || '7-15') + ' days after approval.'
     }
-    var rate = Number(cash.token_usd || 0)
-    var convHint = document.getElementById('invite-cash-convert-hint')
-    if (convHint) {
-      var perUsd = rate > 0 ? Math.round(1 / rate) : 0
-      convHint.textContent = 'Convert cash to tokens instantly — 1 token = $' + rate.toFixed(2) +
-        (perUsd ? (' (' + perUsd + ' tokens per $1)') : '') +
-        '. Cash can be converted to tokens, but tokens cannot be converted back to cash.'
+
+    var input = document.getElementById('invite-cash-withdraw-amount')
+    if (input) {
+      if (cashState.min > 0) { input.min = String(Math.ceil(cashState.min)) } else { input.removeAttribute('min') }
+      updateConverted()
     }
+
     /* 佣金说明文案随口径切换 */
     var unit = document.getElementById('invite-commission-unit')
     if (unit) unit.textContent = cashState.mode === 'cash' ? 'as cash' : 'as tokens'
     var lineRate = document.getElementById('invite-commission-line-rate')
     if (lineRate) {
       lineRate.textContent = cashState.mode === 'cash'
-        ? 'Commission is paid in USD at the rate shown above — no conversion needed.'
+        ? 'Commission is paid in tokens and can be withdrawn as USDT at the rate below.'
         : 'Commission is based on the actual amount paid in USD and converted to tokens at the site rate.'
     }
     var lineCredit = document.getElementById('invite-commission-line-credit')
     if (lineCredit) {
       lineCredit.textContent = cashState.mode === 'cash'
-        ? 'Commission lands in your cash balance automatically; withdraw it as USDT or convert it to tokens.'
+        ? 'Commission lands in your cash balance automatically; submit a request when you want it paid out.'
         : 'Commission is credited automatically to your token balance and can be withdrawn like other tokens.'
     }
 
     renderCashRecords(cash.records)
+  }
+
+  function setText(id, value) {
+    var el = document.getElementById(id)
+    if (el) el.textContent = value
+  }
+
+  function updateConverted() {
+    var input = document.getElementById('invite-cash-withdraw-amount')
+    var out = document.getElementById('invite-cash-withdraw-converted')
+    if (!input || !out) return
+    var tokens = Number(input.value || 0)
+    if (!tokens || tokens <= 0) { out.textContent = ''; return }
+    out.textContent = '≈ ' + money(tokens * (cashState.rate || 0)) + ' USDT'
   }
 
   function toggleCashForm(id) {
@@ -1603,63 +1608,35 @@ document.addEventListener('click', function (e) {
     var card = document.getElementById('invite-cash-card')
     if (!card) return
 
-    var wToggle = document.getElementById('invite-cash-withdraw-toggle')
-    if (wToggle) wToggle.addEventListener('click', function () { toggleCashForm('invite-cash-withdraw-form') })
-    var cToggle = document.getElementById('invite-cash-convert-toggle')
-    if (cToggle) cToggle.addEventListener('click', function () { toggleCashForm('invite-cash-convert-form') })
-
-    var modeBtn = document.getElementById('invite-cash-mode-toggle')
-    if (modeBtn) modeBtn.addEventListener('click', function () {
-      var next = cashState.mode === 'cash' ? 'token' : 'cash'
-      modeBtn.disabled = true
-      cashPost(CASH_API.mode, { mode: next })
-        .then(function (res) {
-          if (!res || res.code !== '00000') throw new Error((res && res.msg) || 'Failed')
-          cashState.mode = next
-          cashToast(next === 'cash' ? 'Cash rewards enabled' : 'Token rewards enabled')
-          loadInvite()
-        })
-        .catch(function (e) { alert(e.message || 'Failed') })
-        .then(function () { modeBtn.disabled = false })
-    })
+    var amountEl = document.getElementById('invite-cash-withdraw-amount')
+    if (amountEl) {
+      amountEl.addEventListener('input', updateConverted)
+      amountEl.addEventListener('change', updateConverted)
+    }
 
     var wSubmit = document.getElementById('invite-cash-withdraw-submit')
     if (wSubmit) wSubmit.addEventListener('click', function () {
-      var amt = Number(document.getElementById('invite-cash-withdraw-amount').value || 0)
+      var tokens = Number(document.getElementById('invite-cash-withdraw-amount').value || 0)
       var net = document.getElementById('invite-cash-withdraw-network').value
       var addr = String(document.getElementById('invite-cash-withdraw-address').value || '').trim()
-      if (!amt || amt < cashState.min) { alert('Minimum withdrawal is ' + money(cashState.min) + '.'); return }
-      if (amt > cashState.balance) { alert('Cash balance is not enough.'); return }
+      if (!tokens || tokens <= 0) { alert('Please enter the token amount you want to withdraw.'); return }
+      if (cashState.min > 0 && tokens < cashState.min) {
+        alert('Minimum withdrawal is ' + fmtTokens(cashState.min) + ' tokens.'); return
+      }
+      if (tokens > cashState.balance) { alert('Your balance is not enough.'); return }
       if (addr.length < 20) { alert('Please enter a valid USDT address.'); return }
       wSubmit.disabled = true
-      cashPost(CASH_API.withdraw, { usd: amt, network: net, address: addr })
+      cashPost(CASH_API.withdraw, { tokens: tokens, network: net, address: addr })
         .then(function (res) {
           if (!res || res.code !== '00000') throw new Error((res && res.msg) || 'Failed')
           cashToast('Request submitted — we review it within 1–3 business days')
           document.getElementById('invite-cash-withdraw-amount').value = ''
           document.getElementById('invite-cash-withdraw-address').value = ''
+          updateConverted()
           loadInvite()
         })
         .catch(function (e) { alert(e.message || 'Failed') })
         .then(function () { wSubmit.disabled = false })
-    })
-
-    var cSubmit = document.getElementById('invite-cash-convert-submit')
-    if (cSubmit) cSubmit.addEventListener('click', function () {
-      var amt = Number(document.getElementById('invite-cash-convert-amount').value || 0)
-      if (!amt || amt < 1) { alert('Minimum conversion is $1.'); return }
-      if (amt > cashState.balance) { alert('Cash balance is not enough.'); return }
-      cSubmit.disabled = true
-      cashPost(CASH_API.convert, { usd: amt })
-        .then(function (res) {
-          if (!res || res.code !== '00000') throw new Error((res && res.msg) || 'Failed')
-          var d = res.data || {}
-          cashToast('Converted to ' + fmtTokens(d.tokens) + ' tokens')
-          document.getElementById('invite-cash-convert-amount').value = ''
-          loadInvite()
-        })
-        .catch(function (e) { alert(e.message || 'Failed') })
-        .then(function () { cSubmit.disabled = false })
     })
   }
 
