@@ -189,7 +189,7 @@
 	opacity: 0;
 	position: absolute;
 	top: -9999px; /* 或者 left: -9999px */}
-#goog-gt-tt~div:not(.layui-layer){
+#goog-gt-tt~div:not(.layui-layer):not([id^="fy-"]):not(.fy-more-menu):not(.fy-support-panel){
 	display: none;
 	visibility: hidden;
 	opacity: 0;

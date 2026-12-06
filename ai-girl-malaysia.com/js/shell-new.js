@@ -650,7 +650,9 @@
       menu.setAttribute('role', 'menu')
       menu.setAttribute('aria-label', 'More')
       menu.innerHTML = moreHtml()
-      document.body.appendChild(menu)
+      // 必须插到 body 最前：Google 翻译会在 body 顶部注入 #goog-gt-tt，站内
+      // 「#goog-gt-tt ~ div{display:none}」规则会把之后追加的节点整块隐藏
+      document.body.insertBefore(menu, document.body.firstChild)
     }
     var opening = menu.hidden || moreTrigger !== button
     closeMore(false)
@@ -701,7 +703,7 @@
         '<div class="fy-support-actions"><button type="button" data-fy-support-copy>Copy email</button>' +
         '<a href="' + esc(href) + '">Send email</a></div>' +
         '<p class="fy-support-status" role="status"></p></div>'
-      document.body.appendChild(panel)
+      document.body.insertBefore(panel, document.body.firstChild)   // 同上：躲开 #goog-gt-tt ~ div 隐藏规则
     }
     syncSupportDetails(!!loadSupportConfig())
     panel.hidden = false
