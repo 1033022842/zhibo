@@ -40,6 +40,35 @@ final class InviteCashService
 
     // ---------------------------------------------------------------- 配置
 
+    /**
+     * 1 枚代币折多少 USD。
+     * 优先 platform_config.diamond_to_usdt_rate；本站该值被设成 0 时（kiss 现状），
+     * 按「法币通道每 1 USD 给多少代币」反推，最后兜底 0.01。
+     */
+    public static function tokenUsdRate(): float
+    {
+        $rate = (float) WalletService::config('diamond_to_usdt_rate', '0');
+        if ($rate > 0) {
+            return $rate;
+        }
+
+        try {
+            $per = (float) Db::connect('live_mysql')->table('lp_fiat_channel')
+                ->where('status', 1)
+                ->where('diamond_rate', '>', 0)
+                ->order('sort', 'asc')
+                ->order('id', 'asc')
+                ->value('diamond_rate');
+            if ($per > 0) {
+                return round(1 / $per, 6);
+            }
+        } catch (\Throwable $e) {
+            // 配置缺失时继续走兜底
+        }
+
+        return 0.01;
+    }
+
     public static function enabled(): bool
     {
         return WalletService::config('invite_cash_enabled', '0') === '1';
@@ -252,7 +281,7 @@ final class InviteCashService
             throw new BusinessException(ResultCode::PARAM_ERROR, 'Minimum conversion is $1.');
         }
 
-        $tokenUsd = (float) WalletService::config('diamond_to_usdt_rate', '0.01');
+        $tokenUsd = self::tokenUsdRate();
         if ($tokenUsd <= 0) {
             throw new BusinessException(ResultCode::SERVER_ERROR, 'Token rate is not configured.');
         }
@@ -514,7 +543,7 @@ final class InviteCashService
             'min_withdraw' => self::minWithdrawUsd(),
             'payout_days'  => self::payoutDays(),
             'fee_rate'     => self::feeRate(),
-            'token_usd'    => (float) WalletService::config('diamond_to_usdt_rate', '0.01'),
+            'token_usd'    => self::tokenUsdRate(),
             'records'      => $this->records($userId)['list'],
         ];
     }
