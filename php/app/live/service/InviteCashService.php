@@ -47,26 +47,34 @@ final class InviteCashService
      */
     public static function tokenUsdRate(): float
     {
+        // 1) 后台显式配置优先（1 代币 = 多少 USD）
         $rate = (float) WalletService::config('diamond_to_usdt_rate', '0');
         if ($rate > 0) {
             return $rate;
         }
 
+        // 2) 站长没配时，用「代币零售价」反推：取启用套餐里每美元给代币最多的那档
+        //    （对用户最划算的档位，等同大额充值汇率，现金换币不会优于自己充值）
         try {
-            $per = (float) Db::connect('live_mysql')->table('lp_fiat_channel')
-                ->where('status', 1)
-                ->where('diamond_rate', '>', 0)
-                ->order('sort', 'asc')
-                ->order('id', 'asc')
-                ->value('diamond_rate');
-            if ($per > 0) {
-                return round(1 / $per, 6);
+            $rows = Db::connect('live_mysql')->table('lp_recharge_package')
+                ->where('status', 1)->where('price', '>', 0)->where('tokens', '>', 0)
+                ->field('tokens,price,bonus_percent')->select()->toArray();
+            $best = 0.0; // 每 USD 最多换多少代币
+            foreach ($rows as $r) {
+                $per = ((float) $r['tokens'] * (100 + (float) $r['bonus_percent']) / 100) / (float) $r['price'];
+                if ($per > $best) {
+                    $best = $per;
+                }
+            }
+            if ($best > 0) {
+                return round(1 / $best, 6);
             }
         } catch (\Throwable $e) {
-            // 配置缺失时继续走兜底
+            // 读不到套餐时走兜底
         }
 
-        return 0.01;
+        // 3) 最后兜底：站内标准档 100 代币 = $10
+        return 0.1;
     }
 
     public static function enabled(): bool
