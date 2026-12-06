@@ -146,6 +146,34 @@
   .inv-act-item.is-new{animation:none}
   .inv-act-ping::before{animation:none;opacity:0}
 }
+/* 现金返佣（仅 invite_cash_enabled=1 的站点由接口下发后渲染） */
+.inv-cash-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.inv-cash-badge{font-size:11px;line-height:1;padding:6px 10px;border-radius:999px;background:rgba(74,222,128,.14);color:#4ade80;white-space:nowrap}
+.inv-cash-badge.is-token{background:rgba(231,82,117,.16);color:#F0788F}
+.inv-cash-note{font-size:12.5px;line-height:1.6;color:rgba(255,255,255,.55);margin:10px 0 0}
+.inv-cash-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.inv-cash-cell{padding:12px 14px;border:1px solid #2f2f2f;border-radius:10px;background:#171717;min-width:0}
+.inv-cash-cell-label{font-size:11.5px;line-height:1.4;color:rgba(255,255,255,.5);margin:0 0 6px}
+.inv-cash-cell-value{font-size:20px;line-height:1.1;font-weight:700;color:#fff;margin:0;font-family:Poppins,sans-serif;word-break:break-all}
+.inv-cash-cell-value.is-green{color:#4ade80}
+.inv-cash-actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.inv-cash-btn{flex:1 1 150px;height:42px;border-radius:10px;border:1px solid #3a3a3a;background:#1d1d1d;color:#fff;font-size:13px;font-weight:600;font-family:Poppins,sans-serif;cursor:pointer;transition:border-color .2s ease,opacity .2s ease}
+.inv-cash-btn:hover{border-color:#5a5a5a}
+.inv-cash-btn.is-primary{background:#fff;color:#111;border-color:#fff}
+.inv-cash-btn:disabled{opacity:.45;cursor:not-allowed}
+.inv-cash-form{display:none;margin-top:12px;padding:14px;border:1px solid #2f2f2f;border-radius:10px;background:#171717}
+.inv-cash-form.is-open{display:block}
+.inv-cash-field{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.inv-cash-field label{font-size:11.5px;color:rgba(255,255,255,.5)}
+.inv-cash-field input,.inv-cash-field select{height:40px;border-radius:9px;border:1px solid #3a3a3a;background:#101010;color:#fff;padding:0 12px;font-size:13px;font-family:inherit;width:100%;box-sizing:border-box}
+.inv-cash-field input:focus,.inv-cash-field select:focus{outline:none;border-color:#E75275}
+.inv-cash-hint{font-size:11.5px;line-height:1.6;color:rgba(255,255,255,.42);margin:0 0 12px}
+.inv-cash-submit{width:100%;height:42px;border:0;border-radius:10px;background:#fff;color:#111;font-size:13px;font-weight:600;font-family:Poppins,sans-serif;cursor:pointer}
+.inv-cash-submit:disabled{opacity:.5;cursor:not-allowed}
+.inv-cash-rules{margin:14px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.inv-cash-rules li{font-size:11.5px;line-height:1.6;color:rgba(255,255,255,.45)}
+.inv-cash-records{margin-top:16px}
+@media (max-width:640px){.inv-cash-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.inv-cash-cell-value{font-size:17px}}
 @media (max-width:1023px){
   .inv-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .inv-stat-value{font-size:20px}
@@ -888,11 +916,11 @@
       <ul class="inv-earn">
         <li>
           <img class="inv-earn-ic" src="./invite_files/check_green-b176ccd38ab4b00139b950a443ca7f44e8d7a5e8650abded84f474f17b09dc53.svg" alt="" onerror="this.style.visibility='hidden'">
-          <p>Every recharge made by a friend you invited pays you <span class="inv-strong" id="invite-commission-rate-text">0%</span> of the amount they paid, as tokens.</p>
+          <p>Every recharge made by a friend you invited pays you <span class="inv-strong" id="invite-commission-rate-text">0%</span> of the amount they paid, <span id="invite-commission-unit">as tokens</span>.</p>
         </li>
         <li>
           <img class="inv-earn-ic" src="./invite_files/check_green-b176ccd38ab4b00139b950a443ca7f44e8d7a5e8650abded84f474f17b09dc53.svg" alt="" onerror="this.style.visibility='hidden'">
-          <p>Commission is based on the actual amount paid in USD and converted to tokens at the site rate.</p>
+          <p id="invite-commission-line-rate">Commission is based on the actual amount paid in USD and converted to tokens at the site rate.</p>
         </li>
         <li>
           <img class="inv-earn-ic" src="./invite_files/check_green-b176ccd38ab4b00139b950a443ca7f44e8d7a5e8650abded84f474f17b09dc53.svg" alt="" onerror="this.style.visibility='hidden'">
@@ -900,9 +928,83 @@
         </li>
         <li>
           <img class="inv-earn-ic" src="./invite_files/check_green-b176ccd38ab4b00139b950a443ca7f44e8d7a5e8650abded84f474f17b09dc53.svg" alt="" onerror="this.style.visibility='hidden'">
-          <p>Commission is credited automatically to your token balance and can be withdrawn like other tokens.</p>
+          <p id="invite-commission-line-credit">Commission is credited automatically to your token balance and can be withdrawn like other tokens.</p>
         </li>
       </ul>
+    </div>
+
+    <div class="inv-card inv-section w-full" id="invite-cash-card" hidden>
+      <div class="inv-cash-head">
+        <p class="inv-section-title" style="margin:0">Cash rewards</p>
+        <span class="inv-cash-badge" id="invite-cash-mode-badge">Earning tokens</span>
+      </div>
+      <p class="inv-cash-note">Switch to cash and every commission your friends generate is paid into a cash balance — withdraw it as USDT, or convert it back to tokens at any time.</p>
+
+      <div class="inv-cash-grid">
+        <div class="inv-cash-cell">
+          <p class="inv-cash-cell-label">Cash balance</p>
+          <p class="inv-cash-cell-value is-green" id="invite-cash-balance">$0.00</p>
+        </div>
+        <div class="inv-cash-cell">
+          <p class="inv-cash-cell-label">Pending review</p>
+          <p class="inv-cash-cell-value" id="invite-cash-frozen">$0.00</p>
+        </div>
+        <div class="inv-cash-cell">
+          <p class="inv-cash-cell-label">Total cash earned</p>
+          <p class="inv-cash-cell-value" id="invite-cash-total">$0.00</p>
+        </div>
+      </div>
+
+      <div class="inv-cash-actions">
+        <button type="button" class="inv-cash-btn is-primary" id="invite-cash-withdraw-toggle">Withdraw cash</button>
+        <button type="button" class="inv-cash-btn" id="invite-cash-convert-toggle">Convert to tokens</button>
+        <button type="button" class="inv-cash-btn" id="invite-cash-mode-toggle">Switch to cash</button>
+      </div>
+
+      <div class="inv-cash-form" id="invite-cash-withdraw-form">
+        <p class="inv-cash-hint" id="invite-cash-withdraw-hint">Minimum $100 per request · paid in USDT (TRC20 / ERC20 / BEP20) · arrives in 7–15 days after approval.</p>
+        <div class="inv-cash-field">
+          <label for="invite-cash-withdraw-amount">Amount (USD)</label>
+          <input id="invite-cash-withdraw-amount" type="number" min="100" step="0.01" inputmode="decimal" placeholder="100.00">
+        </div>
+        <div class="inv-cash-field">
+          <label for="invite-cash-withdraw-network">Network</label>
+          <select id="invite-cash-withdraw-network">
+            <option value="TRC20">USDT · TRC20 (Tron)</option>
+            <option value="ERC20">USDT · ERC20 (Ethereum)</option>
+            <option value="BEP20">USDT · BEP20 (BNB Chain)</option>
+          </select>
+        </div>
+        <div class="inv-cash-field">
+          <label for="invite-cash-withdraw-address">USDT wallet address</label>
+          <input id="invite-cash-withdraw-address" type="text" spellcheck="false" autocomplete="off" placeholder="Your USDT address">
+        </div>
+        <button type="button" class="inv-cash-submit" id="invite-cash-withdraw-submit">Submit request</button>
+      </div>
+
+      <div class="inv-cash-form" id="invite-cash-convert-form">
+        <p class="inv-cash-hint" id="invite-cash-convert-hint">Convert cash to tokens instantly. Cash can be converted to tokens, but tokens cannot be converted back to cash.</p>
+        <div class="inv-cash-field">
+          <label for="invite-cash-convert-amount">Amount (USD)</label>
+          <input id="invite-cash-convert-amount" type="number" min="1" step="0.01" inputmode="decimal" placeholder="10.00">
+        </div>
+        <button type="button" class="inv-cash-submit" id="invite-cash-convert-submit">Convert to tokens</button>
+      </div>
+
+      <ul class="inv-cash-rules">
+        <li>Commission is calculated from what your friends actually paid in USD, at the rate shown above.</li>
+        <li>Cash is reviewed manually. Once approved we transfer USDT on-chain and log the transaction hash here.</li>
+        <li>Withdrawals below the minimum stay in your cash balance until you reach it.</li>
+        <li>Refunded or charged-back orders have the related commission deducted.</li>
+      </ul>
+
+      <div class="inv-cash-records">
+        <div class="inv-records-head">
+          <p class="inv-section-title" style="margin:0">Cash requests</p>
+          <span class="inv-records-count" id="invite-cash-records-count">0</span>
+        </div>
+        <div class="inv-records-box" id="invite-cash-records-list"></div>
+      </div>
     </div>
 
     <button type="button" class="inv-cta" id="invite-copy-cta">Copy invite link</button>
@@ -1351,6 +1453,214 @@ document.addEventListener('click', function (e) {
     if (commCount) commCount.textContent = String(data.commission_orders != null ? data.commission_orders : 0)
     setCommissionRate(data.recharge_rate)
     renderCommissions(data.commissions)
+    renderCash(data.cash, data.payout_mode)
+  }
+
+
+  /* ---------------------------------------------------------------
+     现金返佣（仅 invite_cash_enabled=1 的站点由 /api/live/invite 的 cash 字段驱动）
+     --------------------------------------------------------------- */
+  var CASH_API = {
+    mode: '/api/live/inviteCashMode',
+    convert: '/api/live/inviteCashConvert',
+    withdraw: '/api/live/inviteCashWithdraw',
+    records: '/api/live/inviteCashRecords'
+  }
+  var cashState = { enabled: false, mode: 'token', balance: 0, min: 100 }
+
+  function money(v) {
+    var n = Number(v || 0)
+    return '$' + n.toFixed(2)
+  }
+
+  function cashPost(url, payload) {
+    var t = token()
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t },
+      body: JSON.stringify(payload || {})
+    }).then(function (r) { return r.json() })
+  }
+
+  function cashToast(msg) {
+    var el = document.getElementById('invite-share-toast')
+    if (!el) { alert(msg); return }
+    var textEl = el.querySelector('span')
+    var old = textEl ? textEl.innerHTML : ''
+    if (textEl) textEl.innerHTML = escHtml(msg)
+    el.classList.remove('hidden')
+    el.classList.add('flex')
+    requestAnimationFrame(function () { el.classList.remove('opacity-0') })
+    setTimeout(function () {
+      el.classList.add('opacity-0')
+      setTimeout(function () {
+        el.classList.add('hidden')
+        el.classList.remove('flex')
+        if (textEl) textEl.innerHTML = old
+      }, 300)
+    }, 2200)
+  }
+
+  function renderCashRecords(rows) {
+    var box = document.getElementById('invite-cash-records-list')
+    var cnt = document.getElementById('invite-cash-records-count')
+    if (!box) return
+    var list = Array.isArray(rows) ? rows : []
+    if (cnt) cnt.textContent = String(list.length)
+    if (!list.length) {
+      box.innerHTML = '<div class="inv-records-empty">' +
+        '<span class="inv-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M17 8.5c0-1.9-2.2-3.5-5-3.5s-5 1.6-5 3.5 2.2 3.5 5 3.5 5 1.6 5 3.5-2.2 3.5-5 3.5-5-1.6-5-3.5"/></svg></span>' +
+        '<p class="inv-empty-title">No cash requests yet</p>' +
+        '<p class="inv-empty-text">When you request a withdrawal it will show up here with its review status.</p>' +
+        '</div>'
+      return
+    }
+    box.innerHTML = list.map(function (r) {
+      var st = Number(r.status || 0)
+      var cls = st === 1 ? 'is-premium' : ''
+      var note = String(r.reject_reason || '')
+      var sub = (r.network || 'USDT') + ' · ' + (r.address_short || '') + (note ? ' · ' + note : '')
+      return '<div class="inv-record">' +
+        '<span class="inv-record-main">' +
+          '<span class="inv-record-name">' + escHtml(String(r.order_no || '')) + '</span>' +
+          '<span class="inv-record-date">' + escHtml(sub) + ' · ' + escHtml(fmtDate(r.created_at)) + '</span>' +
+        '</span>' +
+        '<span class="inv-record-badge ' + cls + '">' + escHtml(String(r.status_text || 'Under review')) + '</span>' +
+        '<span class="inv-record-reward">' + money(r.usd_amount) + '</span>' +
+        '</div>'
+    }).join('')
+  }
+
+  function renderCash(cash, payoutMode) {
+    var card = document.getElementById('invite-cash-card')
+    if (!card) return
+    var on = !!(cash && cash.enabled)
+    cashState.enabled = on
+    if (!on) { card.hidden = true; return }
+    card.hidden = false
+
+    cashState.mode = String(payoutMode || cash.mode || 'token') === 'cash' ? 'cash' : 'token'
+    cashState.balance = Number(cash.balance || 0)
+    cashState.min = Number(cash.min_withdraw || 100)
+
+    var badge = document.getElementById('invite-cash-mode-badge')
+    if (badge) {
+      badge.textContent = cashState.mode === 'cash' ? 'Earning cash' : 'Earning tokens'
+      badge.className = 'inv-cash-badge' + (cashState.mode === 'cash' ? '' : ' is-token')
+    }
+    var modeBtn = document.getElementById('invite-cash-mode-toggle')
+    if (modeBtn) modeBtn.textContent = cashState.mode === 'cash' ? 'Switch to tokens' : 'Switch to cash'
+
+    var balEl = document.getElementById('invite-cash-balance')
+    if (balEl) balEl.textContent = money(cash.balance)
+    var frozenEl = document.getElementById('invite-cash-frozen')
+    if (frozenEl) frozenEl.textContent = money(cash.frozen)
+    var totalEl2 = document.getElementById('invite-cash-total')
+    if (totalEl2) totalEl2.textContent = money(cash.total_in)
+
+    var hint = document.getElementById('invite-cash-withdraw-hint')
+    if (hint) {
+      hint.textContent = 'Minimum ' + money(cashState.min) + ' per request · paid in USDT (TRC20 / ERC20 / BEP20) · arrives in ' +
+        (cash.payout_days || '7-15') + ' days after approval.'
+    }
+    var rate = Number(cash.token_usd || 0)
+    var convHint = document.getElementById('invite-cash-convert-hint')
+    if (convHint) {
+      var perUsd = rate > 0 ? Math.round(1 / rate) : 0
+      convHint.textContent = 'Convert cash to tokens instantly — 1 token = $' + rate.toFixed(2) +
+        (perUsd ? (' (' + perUsd + ' tokens per $1)') : '') +
+        '. Cash can be converted to tokens, but tokens cannot be converted back to cash.'
+    }
+    /* 佣金说明文案随口径切换 */
+    var unit = document.getElementById('invite-commission-unit')
+    if (unit) unit.textContent = cashState.mode === 'cash' ? 'as cash' : 'as tokens'
+    var lineRate = document.getElementById('invite-commission-line-rate')
+    if (lineRate) {
+      lineRate.textContent = cashState.mode === 'cash'
+        ? 'Commission is paid in USD at the rate shown above — no conversion needed.'
+        : 'Commission is based on the actual amount paid in USD and converted to tokens at the site rate.'
+    }
+    var lineCredit = document.getElementById('invite-commission-line-credit')
+    if (lineCredit) {
+      lineCredit.textContent = cashState.mode === 'cash'
+        ? 'Commission lands in your cash balance automatically; withdraw it as USDT or convert it to tokens.'
+        : 'Commission is credited automatically to your token balance and can be withdrawn like other tokens.'
+    }
+
+    renderCashRecords(cash.records)
+  }
+
+  function toggleCashForm(id) {
+    var el = document.getElementById(id)
+    if (!el) return
+    var open = el.classList.contains('is-open')
+    var forms = document.querySelectorAll('.inv-cash-form')
+    for (var i = 0; i < forms.length; i++) forms[i].classList.remove('is-open')
+    if (!open) el.classList.add('is-open')
+  }
+
+  function bindCash() {
+    var card = document.getElementById('invite-cash-card')
+    if (!card) return
+
+    var wToggle = document.getElementById('invite-cash-withdraw-toggle')
+    if (wToggle) wToggle.addEventListener('click', function () { toggleCashForm('invite-cash-withdraw-form') })
+    var cToggle = document.getElementById('invite-cash-convert-toggle')
+    if (cToggle) cToggle.addEventListener('click', function () { toggleCashForm('invite-cash-convert-form') })
+
+    var modeBtn = document.getElementById('invite-cash-mode-toggle')
+    if (modeBtn) modeBtn.addEventListener('click', function () {
+      var next = cashState.mode === 'cash' ? 'token' : 'cash'
+      modeBtn.disabled = true
+      cashPost(CASH_API.mode, { mode: next })
+        .then(function (res) {
+          if (!res || res.code !== '00000') throw new Error((res && res.msg) || 'Failed')
+          cashState.mode = next
+          cashToast(next === 'cash' ? 'Cash rewards enabled' : 'Token rewards enabled')
+          loadInvite()
+        })
+        .catch(function (e) { alert(e.message || 'Failed') })
+        .then(function () { modeBtn.disabled = false })
+    })
+
+    var wSubmit = document.getElementById('invite-cash-withdraw-submit')
+    if (wSubmit) wSubmit.addEventListener('click', function () {
+      var amt = Number(document.getElementById('invite-cash-withdraw-amount').value || 0)
+      var net = document.getElementById('invite-cash-withdraw-network').value
+      var addr = String(document.getElementById('invite-cash-withdraw-address').value || '').trim()
+      if (!amt || amt < cashState.min) { alert('Minimum withdrawal is ' + money(cashState.min) + '.'); return }
+      if (amt > cashState.balance) { alert('Cash balance is not enough.'); return }
+      if (addr.length < 20) { alert('Please enter a valid USDT address.'); return }
+      wSubmit.disabled = true
+      cashPost(CASH_API.withdraw, { usd: amt, network: net, address: addr })
+        .then(function (res) {
+          if (!res || res.code !== '00000') throw new Error((res && res.msg) || 'Failed')
+          cashToast('Request submitted — we review it within 1–3 business days')
+          document.getElementById('invite-cash-withdraw-amount').value = ''
+          document.getElementById('invite-cash-withdraw-address').value = ''
+          loadInvite()
+        })
+        .catch(function (e) { alert(e.message || 'Failed') })
+        .then(function () { wSubmit.disabled = false })
+    })
+
+    var cSubmit = document.getElementById('invite-cash-convert-submit')
+    if (cSubmit) cSubmit.addEventListener('click', function () {
+      var amt = Number(document.getElementById('invite-cash-convert-amount').value || 0)
+      if (!amt || amt < 1) { alert('Minimum conversion is $1.'); return }
+      if (amt > cashState.balance) { alert('Cash balance is not enough.'); return }
+      cSubmit.disabled = true
+      cashPost(CASH_API.convert, { usd: amt })
+        .then(function (res) {
+          if (!res || res.code !== '00000') throw new Error((res && res.msg) || 'Failed')
+          var d = res.data || {}
+          cashToast('Converted to ' + fmtTokens(d.tokens) + ' tokens')
+          document.getElementById('invite-cash-convert-amount').value = ''
+          loadInvite()
+        })
+        .catch(function (e) { alert(e.message || 'Failed') })
+        .then(function () { cSubmit.disabled = false })
+    })
   }
 
   /* 我的邀请码与收益统计（未登录 / 接口异常时保持空码与 0，不影响页面） */
@@ -1497,6 +1807,8 @@ document.addEventListener('click', function (e) {
   if (closeButton) closeButton.addEventListener('click', closeDialog)
   if (dlg) dlg.addEventListener('click', function (e) { if (e.target === dlg) closeDialog() })
 
+  /* 延后一个 tick 再绑定：与页面自身的初始化脚本错开，避免其未处理拒绝 */
+  setTimeout(bindCash, 0)
   loadInvite()
 })()
 </script>

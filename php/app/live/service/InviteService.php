@@ -128,13 +128,13 @@ final class InviteService
         // 充值佣金：累计发放 + 明细（只统计我作为邀请人的记录）
         $commissionStat = $db->table('lp_invite_commission')
             ->where('inviter_id', $userId)
-            ->field('COUNT(*) AS orders, COUNT(DISTINCT invitee_id) AS friends, SUM(tokens) AS tokens')
+            ->field("COUNT(*) AS orders, COUNT(DISTINCT invitee_id) AS friends, SUM(tokens) AS tokens, SUM(cash_usd) AS cash_usd, SUM(CASE WHEN asset = 'cash' THEN 1 ELSE 0 END) AS cash_orders")
             ->find() ?: [];
 
         $commissionRows = $db->table('lp_invite_commission')->alias('ic')
             ->leftJoin('lp_user u', 'u.id = ic.invitee_id')
             ->where('ic.inviter_id', $userId)
-            ->field('ic.created_at, ic.pay_usd, ic.rate, ic.tokens, u.nickname, u.avatar')
+            ->field('ic.created_at, ic.pay_usd, ic.rate, ic.tokens, ic.asset, ic.cash_usd, u.nickname, u.avatar')
             ->order('ic.id', 'desc')
             ->limit(20)
             ->select()->toArray();
@@ -148,6 +148,8 @@ final class InviteService
                 'pay_usd'    => (float) ($item['pay_usd'] ?? 0),
                 'rate'       => round((float) ($item['rate'] ?? 0) * 100, 2),
                 'tokens'     => (float) ($item['tokens'] ?? 0),
+                'asset'      => (string) (($item['asset'] ?? 'token') === 'cash' ? 'cash' : 'token'),
+                'cash_usd'   => (float) ($item['cash_usd'] ?? 0),
                 'created_at' => (string) ($item['created_at'] ?? ''),
             ];
         }
@@ -162,6 +164,11 @@ final class InviteService
             'commission_tokens'  => (float) ($commissionStat['tokens'] ?? 0),
             'commission_orders'  => (int) ($commissionStat['orders'] ?? 0),
             'commission_friends' => (int) ($commissionStat['friends'] ?? 0),
+            'commission_cash_usd' => (float) ($commissionStat['cash_usd'] ?? 0),
+            'commission_cash_orders' => (int) ($commissionStat['cash_orders'] ?? 0),
+            'payout_mode'        => InviteCashService::enabled() ? (new InviteCashService())->mode($userId) : 'token',
+            // 现金账户仅在开关打开（当前 kiss）时才查询，其他站点不建表也不受影响
+            'cash'               => InviteCashService::enabled() ? (new InviteCashService())->overview($userId) : ['enabled' => false],
             'commissions'        => $commissions,
             'records'            => $items,
         ];
@@ -294,6 +301,49 @@ final class InviteService
             return;
         }
 
+        // 返佣口径：token（默认，行为不变）/ cash（现金账户，仅开关打开的站点）
+        $cashMode = InviteCashService::enabled() && (new InviteCashService())->mode($inviterId) === 'cash';
+
+        if ($cashMode) {
+            $cashUsd = round($payUsd * $rate, 2);
+            if ($cashUsd <= 0) {
+                return;
+            }
+
+            $now = date('Y-m-d H:i:s');
+            try {
+                $db->table('lp_invite_commission')->insert([
+                    'inviter_id' => $inviterId,
+                    'invitee_id' => $inviteeId,
+                    'order_id'   => $orderId,
+                    'order_no'   => $orderNo,
+                    'pay_usd'    => round($payUsd, 2),
+                    'rate'       => $rate,
+                    'asset'      => 'cash',
+                    'tokens'     => 0,
+                    'cash_usd'   => $cashUsd,
+                    'created_at' => $now,
+                ]);
+            } catch (\Throwable $e) {
+                Log::info('[invite] 充值返现已存在，跳过 order=' . $orderNo . ' err=' . $e->getMessage());
+                return;
+            }
+
+            try {
+                (new InviteCashService())->credit(
+                    $inviterId,
+                    $cashUsd,
+                    InviteCashService::BIZ_COMMISSION,
+                    $orderId,
+                    '好友充值返现 ' . $orderNo
+                );
+            } catch (\Throwable $e) {
+                Log::error('[invite] 现金返佣入账失败 order=' . $orderNo . ' inviter=' . $inviterId . ' err=' . $e->getMessage());
+            }
+
+            return;
+        }
+
         // 代币美元单价：1 代币 = 多少 USDT（与提现口径一致）
         $tokenUsd = (float) WalletService::config('diamond_to_usdt_rate', '0.01');
         if ($tokenUsd <= 0) {
@@ -314,7 +364,9 @@ final class InviteService
                 'order_no'   => $orderNo,
                 'pay_usd'    => round($payUsd, 2),
                 'rate'       => $rate,
+                'asset'      => 'token',
                 'tokens'     => $tokens,
+                'cash_usd'   => 0,
                 'created_at' => $now,
             ]);
         } catch (\Throwable $e) {
