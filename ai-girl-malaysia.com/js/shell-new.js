@@ -355,13 +355,13 @@
     { href: './shop.html', label: 'Shop', icon: 'shop' },
     { href: './shorts.html', label: 'Shorts', icon: 'shorts' },
     { href: './private_content.html', label: 'Private Content', icon: 'private' },
+    { href: './Inviter.html', label: 'Invite & Earn', icon: 'affiliate' },
     { href: './purchasePoints.html', label: 'Tokens', icon: 'token' }
   ]
 
   // 侧边栏底部：沿用站点原有三项
   var NAV_BOTTOM = [
     { href: 'mailto:support@sugusmail.ai', label: 'Contact Us', icon: 'contact', attr: ' data-contact-us="1"' },
-    { href: './Inviter.html', label: 'Affiliate Program', icon: 'affiliate' },
     { href: './Subscriptions.html', label: 'Become Premium', icon: 'premium' }
   ]
 
@@ -379,7 +379,7 @@
   function studioEntryVisible() {
     try { return !!localStorage.getItem('live_access_token') } catch (e) { return false }
   }
-  var MAIN_NAV_RAW = ['Home', 'Discover', 'Chat', 'Shorts', 'Private Content', 'AI Video Studio', 'Create Character', 'Tokens'].map(function (label) {
+  var MAIN_NAV_RAW = ['Home', 'Discover', 'Chat', 'Shorts', 'Private Content', 'AI Video Studio', 'Create Character', 'Invite & Earn', 'Tokens'].map(function (label) {
     return NAV.filter(function (n) { return n.label === label })[0]
   })
   function mainNav() {
