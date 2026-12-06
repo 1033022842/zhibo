@@ -139,6 +139,12 @@
         '<img src="./taocan_files/litecoin-39b215ee717df466cd2599dc7a1f63ad0e05d619dca3a8b1a74be7112954086d.svg" alt="Litecoin">'
 
     function pmClean(s) { return String(s || '').replace(/[<>"]/g, '') }
+    /* 支付行副标题：卡按币种，链上给 on-chain */
+    function pmRowSub(currency, gateway) {
+        var cur = String(currency || 'USD').toUpperCase()
+        var when = String(gateway || '') === 'cregis' ? 'on-chain' : 'instant'
+        return cur + ' \u00b7 ' + when
+    }
 
     /** 收单通道名 → 展示名（Amopay-applepay → Apple Pay） */
     function pmCardLabel(s) {
@@ -215,13 +221,17 @@
         var html = ''
         if (avail.crypto) {
             html += '<button type="button" class="pm-row" data-pm-method="crypto">' +
-                '<span class="pm-row-text">Continue with</span>' +
-                '<span class="pm-row-icons">' + PM_COIN_ICONS + '</span></button>'
+                '<span class="pm-row-main"><span class="pm-row-text">Continue with</span>' +
+                '<span class="pm-row-sub">BTC \u00b7 ETH \u00b7 LTC</span></span>' +
+                '<span class="pm-row-icons">' + PM_COIN_ICONS + '</span>' +
+                '<span class="pm-row-chev"></span></button>'
         }
         if (avail.card) {
             html += '<button type="button" class="pm-row" data-pm-method="card">' +
-                '<span class="pm-row-text">Credit Card</span>' +
-                '<span class="pm-row-icons">' + PM_CARD_ICON + '</span></button>'
+                '<span class="pm-row-main"><span class="pm-row-text">Credit Card</span>' +
+                '<span class="pm-row-sub">Visa \u00b7 Mastercard</span></span>' +
+                '<span class="pm-row-icons">' + PM_CARD_ICON + '</span>' +
+                '<span class="pm-row-chev"></span></button>'
         }
         if (avail.cash) {
             var walletShown = false
@@ -230,14 +240,12 @@
                 if (isWallet && walletShown) return
                 if (isWallet) walletShown = true
                 var marks = fiatMarks(fc)
-                var unit = fc.symbol || fc.currency || ''
                 var title = isWallet ? 'WisonPay' : fc.name
-                // 右侧已有品牌标/货币符号时，标题里不再重复币种
-                var unitText = (isWallet || marks.length) ? '' : (unit !== '' ? ' · ' + pmClean(unit) : '')
                 html += '<button type="button" class="pm-row" data-pm-method="cash" data-pm-fiat="' + parseInt(fc.id, 10) + '" data-pm-gw="' + pmClean(fc.gateway || '') + '">' +
-                    '<span class="pm-row-text">' + pmClean(title) + unitText + '</span>' +
+                    '<span class="pm-row-main"><span class="pm-row-text">' + pmClean(title) + '</span>' +
+                    '<span class="pm-row-sub">' + pmRowSub(fc.currency, fc.gateway) + '</span></span>' +
                     (marks.length ? '<span class="pm-row-icons">' + fiatMarksHtml(marks) + '</span>' : '') +
-                    '</button>'
+                    '<span class="pm-row-chev"></span></button>'
             })
         }
         // 后台把所有支付方式都关了：给一句提示，避免弹窗空白
