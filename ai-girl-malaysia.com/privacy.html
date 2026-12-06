@@ -20,6 +20,11 @@
   ul{padding-left:20px;margin:8px 0}
   a{color:var(--pink);text-decoration:none}
   .card{background:var(--card);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:24px 28px;margin-top:8px}
+  .table{width:100%;border-collapse:collapse;margin:10px 0 4px;font-size:14px}
+  .table th,.table td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid rgba(255,255,255,.08)}
+  .table th{color:#fff;font-weight:600;white-space:nowrap}
+  .table td{color:var(--dim)}
+  @media (max-width:560px){.table th,.table td{padding:8px 6px}}
 </style>
 </head>
 <body>
@@ -27,7 +32,7 @@
   <div class="logo">Sugus<em>.ai</em></div>
   <div class="card">
     <h1>Privacy Policy</h1>
-    <div class="date">Last updated: November 13, 2026</div>
+    <div class="date">Last updated: December 7, 2026</div>
 
     <h2>1. Who We Are</h2>
     <p>Sugus.ai (the "Service", "we", "us") is operated by <b>EverAI Limited</b>, a company registered in Malta under registration number C107181, with its registered office at 56 Central Business Centre, Triq is-Soil, Santa Venera SVR 1833, Malta.</p>
@@ -36,14 +41,15 @@
     <h2>2. Information We Collect</h2>
     <ul>
       <li><b>Account information</b> — the email address and credentials you provide when registering, or the basic profile information (name, email, avatar) returned by a third-party sign-in provider such as Google, Discord or Telegram when you choose to sign in that way.</li>
-      <li><b>Content you create</b> — chats, generated images and videos, and preferences, which are required to provide the Service.</li>
-      <li><b>Transaction data</b> — token and membership purchases are processed by third-party payment providers; we only receive the payment result and your token balance.</li>
+      <li><b>Content you create</b> — chats, character memory, generated images and videos, and preferences, which are required to provide the Service.</li>
+      <li><b>Transaction data</b> — token and membership purchases are processed by third-party payment providers; we only receive the payment result, the amount and your token balance. We never receive or store your full card number, CVV or billing address.</li>
       <li><b>Technical data</b> — standard server logs (IP address, user agent, timestamps) used for security and abuse prevention.</li>
     </ul>
 
     <h2>3. How We Use Information</h2>
     <ul>
       <li>To provide, maintain and improve the AI companion features;</li>
+      <li>To generate replies, images and videos in response to your messages;</li>
       <li>To process purchases and manage your token balance;</li>
       <li>To authenticate you, including via third-party sign-in providers you choose to use;</li>
       <li>To keep the platform secure and prevent fraud and abuse;</li>
@@ -51,20 +57,73 @@
     </ul>
     <p>We do not sell your personal information to third parties.</p>
 
-    <h2>4. Third-Party Sign-In</h2>
+    <h2>4. AI Models and Your Chats</h2>
+    <p>Sugus.ai runs on a chat model trained in-house using knowledge distillation from other models, together with retrieval of your character settings and conversation context. Your messages are processed by our own inference infrastructure in order to produce a reply; they are not sent to third-party AI providers for processing.</p>
+    <ul>
+      <li>We <b>do not</b> use your private chats to train our models.</li>
+      <li>We <b>do not</b> sell, rent or share chat transcripts with advertisers or data brokers.</li>
+      <li>We <b>do not</b> use the content of your conversations to build advertising profiles.</li>
+      <li>Images and videos you ask the Service to generate are produced by our own generation pipeline and are used only to deliver the result to you.</li>
+    </ul>
+    <p>We may use aggregated, de-identified statistics (for example, how often a feature is used) to operate and improve the Service. Such statistics cannot be used to reconstruct your conversations.</p>
+
+    <h2>5. Third-Party Sign-In</h2>
     <p>You may create an account or sign in using a third-party provider. In that case the provider confirms your identity to us and shares the basic profile information listed above. We do not receive your password for that provider, and we only request the minimum scopes required to identify you. Your use of that provider is governed by its own privacy policy.</p>
 
-    <h2>5. AI-Generated Content</h2>
-    <p>All characters on Sugus.ai are fictional and AI-generated. Interactions are with artificial intelligence, not real persons. The platform is intended for adults aged 18 or over only.</p>
+    <h2>6. Service Providers</h2>
+    <p>We share data only with providers that are necessary to run the Service, and only to the extent needed:</p>
+    <ul>
+      <li><b>Hosting and CDN</b> — servers and content delivery that store and serve the Service and its media;</li>
+      <li><b>Payments</b> — card and crypto payment processors that handle your purchase and return only the payment result to us;</li>
+      <li><b>Email and sign-in</b> — providers that deliver verification and notification emails, or confirm your identity when you sign in with them.</li>
+    </ul>
+    <p>These providers act on our instructions under written agreements and may not use your data for their own purposes. We may also disclose data where we are legally required to do so, or where it is necessary to investigate fraud, abuse or a threat to the safety of our users.</p>
 
-    <h2>6. Data Retention &amp; Your Rights</h2>
-    <p>You may request access to, correction of, or deletion of your account and associated data by contacting <a href="mailto:support@sugus.ai">support@sugus.ai</a>. We will process verified requests within 30 days. Where applicable law (including the GDPR) grants you additional rights, we will honour them.</p>
+    <h2>7. How Long We Keep Your Data</h2>
+    <p>Retention depends on whether you have an active membership, because character memory is a membership feature:</p>
+    <table class="table">
+      <tr><th>Data</th><th>Retention</th></tr>
+      <tr>
+        <td>Chat messages and character memory — no active membership</td>
+        <td>Deleted <b>7 days</b> after the message is sent.</td>
+      </tr>
+      <tr>
+        <td>Chat messages and character memory — active membership</td>
+        <td>Kept while your membership is active so characters can remember you.</td>
+      </tr>
+      <tr>
+        <td>Chat messages and character memory — after membership ends</td>
+        <td>Deleted <b>7 days</b> after the membership expiry date.</td>
+      </tr>
+      <tr>
+        <td>Account data (email, profile, token balance)</td>
+        <td>Kept while your account exists. On account deletion, removed within <b>7 days</b>; encrypted backups rotate out within 30 days.</td>
+      </tr>
+      <tr>
+        <td>Payment and tax records</td>
+        <td>Kept as long as accounting and tax law requires; they do not contain card details.</td>
+      </tr>
+      <tr>
+        <td>Server and security logs</td>
+        <td>Up to <b>30 days</b>, unless needed to investigate an incident.</td>
+      </tr>
+    </table>
+    <p>Deleting your account removes your chats, character memory and generated media from the active system; the same 7-day rule applies to membership expiry. You can request deletion at any time using the contact address below.</p>
 
-    <h2>7. Cookies</h2>
-    <p>We use essential cookies and local storage to keep you signed in and to remember your language preference. We do not use third-party advertising cookies.</p>
+    <h2>8. Your Rights</h2>
+    <p>You may request access to, correction of, export of, or deletion of your account and associated data, and you may object to or restrict certain processing, by contacting <a href="mailto:support@sugus.ai">support@sugus.ai</a>. We will process verified requests within 30 days. Where applicable law (including the GDPR) grants you additional rights, we will honour them. You also have the right to lodge a complaint with your local supervisory authority.</p>
 
-    <h2>8. Changes</h2>
-    <p>We may update this policy from time to time. The latest version is always available on this page, and material changes will be reflected in the "last updated" date above.</p>
+    <h2>9. Cookies</h2>
+    <p>We use essential cookies and local storage to keep you signed in and to remember your language and display preferences. We do not use third-party advertising cookies or cross-site trackers for advertising.</p>
+
+    <h2>10. Age Requirement</h2>
+    <p>All characters on Sugus.ai are fictional and AI-generated. Interactions are with artificial intelligence, not real persons. The Service is intended for adults aged 18 or over only, and we do not knowingly collect data from anyone under 18. If we learn that an account belongs to a minor, we will close it and delete the associated data.</p>
+
+    <h2>11. Changes</h2>
+    <p>We may update this policy from time to time. The latest version is always available on this page, and material changes will be reflected in the "last updated" date above. Where a change materially affects how we handle your chats, we will notify you in the product before it takes effect.</p>
+
+    <h2>12. Contact</h2>
+    <p>Questions about this policy or about your data: <a href="mailto:support@sugus.ai">support@sugus.ai</a>.</p>
   </div>
   <p style="margin-top:20px;font-size:13px"><a href="./Home.html">← Back to Sugus.ai</a> · <a href="./terms.html">Terms of Service</a></p>
 </div>
