@@ -4449,7 +4449,7 @@
  "php/app/live/service/CregisPayService.php": "9dfa600c86d6c94964d86f5bbfa725eaa4ff4212",
  "php/app/live/service/CrowdfundingService.php": "0afaff052175f323c1921778f338860e3cff0ac2",
  "php/app/live/service/EmailVerifyService.php": "48c35656ae1d64206e02006bc6bdbd649fc1355f",
- "php/app/live/service/FbCapiService.php": "ce38e8eeba52d3569875896048003438ca28c3fc",
+ "php/app/live/service/FbCapiService.php": "3a5983b41e7eb59293d0c6d49034563f0b25e779",
  "php/app/live/service/FiatChannelService.php": "d0e628d1f58c98dc30fc4f69f42687c2b8a62443",
  "php/app/live/service/FlowPayService.php": "516f85880e46c80c26461bb2257af2d3fbe6055b",
  "php/app/live/service/GenCreditService.php": "373954c62c3ba9c0a3d56b80a107b86c52288aa7",
