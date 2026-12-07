@@ -1211,7 +1211,7 @@ a.chat-obj.active{background:#3a2b30!important;border:1px solid #e75275!importan
   
   <div>
     <div x-show="isPhoneCallModalOpen" @show-phone-call-modal.window="isPhoneCallModalOpen = true; $dispatch(&#39;start-timer&#39;)" @hide-phone-call-modal.window="isPhoneCallModalOpen = false; $dispatch(&#39;stop-timer&#39;)" id="phoneCallModal" class="fixed inset-0 backdrop-filter backdrop-blur-md bg-black-default bg-opacity-50 flex justify-center items-center z-[1000]" style="display: none;">
-  <div class="relative flex flex-col justify-between items-center rounded-[10px] border border-grey-dark shadow-xl w-[335px] h-[480px] md:h-[620px] md:w-[480px] bg-cover bg-center" style="background-image: url(&#39;https://cdn.sugus.ai/cdn-cgi/image/format=webp,quality=80/https://cdn.sugus.ai/35470499-533d6000-9d7e-44a8-92e5-8693e7e71a97&#39;);">
+  <div class="relative flex flex-col justify-between items-center rounded-[10px] border border-grey-dark shadow-xl w-[335px] h-[480px] md:h-[620px] md:w-[480px] bg-cover bg-center" style=";">
     <div class="top-div flex flex-col items-center justify-center text-white mt-5">
       <span class="text-3xl font-bold"> Priya Mehta</span>
       <span data-phone-call-target="ringingText" class="text-sm blinking">Ringing...</span>

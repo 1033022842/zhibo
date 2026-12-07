@@ -83,15 +83,17 @@ CLIENTS = {
         # 客户差异化页面：Image.html 与 heygirl / kelymi / kiss 完全不同实现
         "overrides": "client_overrides/image-sugus",
     },
-    # kelymi（第三项目）：2026-10-18 初始化；服务器 brand kit 已就绪（/opt/brand-kit）
+    # kelymi→loveya（第三项目）：2026-10-18 初始化；2026-12-07 品牌切到 loveya.ai
+    # 键名仍是 kelymi：SSH 凭据（creds）与远端主机别名都叫 kelymi，改名会找不到机器；
+    # 对外品牌走 "brand": "loveya"，品牌脚本 = /opt/brand-kit/tools/apply_brand_loveya.sh
     "kelymi": {
         "host": creds.get("kelymi")["host"], "user": creds.get("kelymi")["user"],
         "key": creds.get("kelymi")["key"],
         "site": "/www/wwwroot/douyin/ai-girl-malaysia.com",
-        "brand": "kelymi",
+        "brand": "loveya",
         "brand_kit": "/opt/brand-kit",
-        "verify_url": "https://kelymi.autos/ai/Home.html",
-        "verify_expect": "Kelymi",
+        "verify_url": "https://loveya.ai/ai/Home.html",
+        "verify_expect": "Loveya",
         "repo": r"D:\ever\kelymi",   # 2026-10-18 按 SOP 三.A 初始化（douyin 基线 + brand kit）
         # 2026-11-26 起后端 PHP 一并同步（此前后端靠手工 SFTP，落后仓库多版）
         "sync_php": True,
@@ -125,6 +127,9 @@ CLIENTS = {
         ],
     },
 }
+
+# 品牌已从 kelymi 切到 loveya：--client loveya 与 --client kelymi 指同一台机器（同一份配置）。
+CLIENTS["loveya"] = CLIENTS["kelymi"]
 
 def sh(cmd, cwd=None):
     r = subprocess.run(cmd, shell=True, capture_output=True, cwd=cwd)
@@ -554,12 +559,17 @@ def sync_client(name, cfg, dry, full, init_snapshot=False, include_files=False, 
                     try: cli.close()
                     except Exception: pass
         print(f"  推送 {n} 个文件 -> {cfg['host']}（跳过 {skipped} 个内容一致）")
-        # 打品牌
+        # 打品牌：客户有专属脚本（apply_brand_<brand>.sh，如 loveya）就优先用它，
+        # 否则退回通用 apply_brand.sh。
         if cfg.get("brand"):
             cli = connect(cfg)
+            brand = cfg["brand"]
+            kit = cfg["brand_kit"]
             _, out, err = cli.exec_command(
-                f'bash {cfg["brand_kit"]}/tools/apply_brand.sh {cfg["brand"]} {cfg["site"]} {cfg["brand_kit"]} 2>&1 | tail -3',
-                timeout=180)
+                f'if [ -f {kit}/tools/apply_brand_{brand}.sh ]; then '
+                f'bash {kit}/tools/apply_brand_{brand}.sh {cfg["site"]} 2>&1 | tail -3; '
+                f'else bash {kit}/tools/apply_brand.sh {brand} {cfg["site"]} {kit} 2>&1 | tail -3; fi',
+                timeout=300)
             print("  apply_brand:", out.read().decode().strip())
             cli.close()
 

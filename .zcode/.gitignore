@@ -1,0 +1,31 @@
+# 本机临时产物：抓页残留、诊断脚本、同步快照备份、品牌包打包件
+_*.py
+_*.html
+_*.json
+_*.txt
+_*.php
+_*.png
+_*.jpg
+_*.sh
+[BCT][0-9]_*.png
+*.ps1
+*.conf
+*.tgz
+*.tar.gz
+.sync_state_*.bak-*
+.sync_state_*.bak
+aipc/
+gpumig/
+_docs/
+zhibo_*.conf
+DiagCmd.php
+SrsDiagCmd.php
+
+# 例外：.zcode/tools 与 brand_kit_*/tools 是运维脚本，必须入库
+# （根 .gitignore 的 `tools/` 会连同任何层级的 tools 目录一起忽略）
+!tools/
+!tools/**
+!*/tools/
+!*/tools/**
+__pycache__/
+

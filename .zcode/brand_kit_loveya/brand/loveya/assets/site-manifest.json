@@ -1,0 +1,21 @@
+{
+  "name": "loveya.AI",
+  "short_name": "loveya",
+  "start_url": "./Home.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#18181b",
+  "theme_color": "#18181b",
+  "icons": [
+    {
+      "src": "./loveya-favicon-v2.png",
+      "sizes": "500x500",
+      "type": "image/png"
+    },
+    {
+      "src": "./apple-touch-icon-loveya-v2.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}
