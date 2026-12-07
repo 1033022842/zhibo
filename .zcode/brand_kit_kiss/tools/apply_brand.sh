@@ -30,8 +30,8 @@ sed -i -E \
   -e 's/cdn\.sugus\.ai/__BRAND_CDN__/g' \
   -e 's/sugus\.ai-[0-9a-f]{16,}/__BRAND_SVG__/g' \
   -e 's#Sugus<em>\.ai</em>#kisss<em>.ai</em>#g' \
-  -e "s/apple-touch-icon-v3\.png/apple-touch-icon-kisss-v4.png?v=$STAMP/g" \
-  -e "s/sugus-favicon-v3\.png/kisss-favicon-v4.png?v=$STAMP/g" \
+  -e "s/apple-touch-icon-v3\.png/apple-touch-icon-kisss-v5.png?v=$STAMP/g" \
+  -e "s/sugus-favicon-v3\.png/kisss-favicon-v5.png?v=$STAMP/g" \
   -e "s/sugus-wordmark@2x\.png/kisss-wordmark@2x.png?v=$STAMP/g" \
   -e "s/sugus-wordmark\.png/kisss-wordmark.png?v=$STAMP/g" \
   -e "s/sugus-logo\.png/kisss-logo.png?v=$STAMP/g" \
@@ -56,6 +56,13 @@ cp -f "$BRAND"/assets/*.png "$SITE"/
 cp -f "$BRAND"/assets/share_card_kisss.png "$SITE"/assets/brand/
 cp -f "$BRAND"/assets/site-manifest.json "$SITE"/site-manifest.json
 cp -f "$BRAND"/assets/brand.js "$SITE"/js/brand.js
+# PWA：sw.js 必须在站点根（scope 跟随脚本所在目录 /ai/）；manifest 与图标复用上面的 *.png
+cp -f "$BRAND"/assets/sw.js "$SITE"/sw.js
+# /favicon.ico 兜底：没带 rel=icon 的客户端（老 Safari、部分 RSS/预览器）会盲取
+[ -f "$BRAND/assets/favicon.ico" ] && cp -f "$BRAND/assets/favicon.ico" "$SITE"/favicon.ico
+
+# ── 2.5) PWA head：manifest / theme-color / apple-touch / SW 注册（幂等）──
+python3 "$(dirname "$0")/pwa_head.py" "$SITE" "$STAMP" || echo "   !! pwa_head.py 返回非零（head 未注入，不影响其余步骤）"
 
 # ── 3) kiss 特有：砍掉换脸前台入口（仅前台，后端路由/后台菜单保留）──
 rm -f "$SITE"/face_swap.html "$SITE"/js/face_swap.js
@@ -94,9 +101,9 @@ if [ -d "$ADMIN_DIST" ]; then
   if [ ! -f "$LOGIN_LOGO" ]; then LOGIN_LOGO="$BRAND/assets/kisss-logo.png"; fi
   if [ -f "$LOGIN_LOGO" ]; then cp -f "$LOGIN_LOGO" "$ADMIN_DIST/login-logo.png"; fi
   # 浏览器标签图标 / 侧栏图标
-  if [ -f "$BRAND/assets/kisss-favicon-v4.png" ]; then
-    cp -f "$BRAND/assets/kisss-favicon-v4.png" "$ADMIN_DIST/logo.png"
-    cp -f "$BRAND/assets/kisss-favicon-v4.png" "$ADMIN_DIST/favicon.png"
+  if [ -f "$BRAND/assets/kisss-favicon-v5.png" ]; then
+    cp -f "$BRAND/assets/kisss-favicon-v5.png" "$ADMIN_DIST/logo.png"
+    cp -f "$BRAND/assets/kisss-favicon-v5.png" "$ADMIN_DIST/favicon.png"
   fi
   # 打包进 JS 的旧 Sugus 词标（登录兜底/侧栏）：文件名不变，内容换客户词标
   if [ -f "$BRAND/assets/kisss-wordmark.png" ]; then

@@ -1,13 +1,47 @@
 {
+  "id": "./",
   "name": "Kisss.ai",
   "short_name": "Kisss",
+  "description": "Kisss.ai — AI companion chat, voice, images and live streams.",
+  "lang": "en",
+  "dir": "ltr",
   "start_url": "./Home.html",
   "scope": "./",
   "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait",
   "background_color": "#18181b",
   "theme_color": "#18181b",
+  "categories": [
+    "entertainment",
+    "social"
+  ],
   "icons": [
-    { "src": "./kisss-favicon-v4.png", "sizes": "500x500", "type": "image/png" },
-    { "src": "./apple-touch-icon-kisss-v4.png", "sizes": "180x180", "type": "image/png" }
+    {
+      "src": "./kisss-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./kisss-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./kisss-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./apple-touch-icon-kisss-v5.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
   ]
 }

@@ -1,0 +1,23 @@
+# 站点 nginx：/ai/sw.js 与 /ai/site-manifest.json 不吃长缓存
+#
+# 为什么需要：/ai/ 那条 location 用 $ai_cache 给 .js 打 30 天 immutable，
+# service worker 与 manifest 被一起带走后，换图标/改 manifest 要等一个月才生效
+# （Bunny 边缘同样按这个头缓存）。这两条 exact-match 必须放在 `location ^~ /ai/` 之前，
+# 且要同时加到「站点 443 vhost」和「CDN 专用回源口 vhost」两份配置里。
+#
+# 已落地：kisss.ai（2026-12-07）
+#   /etc/nginx/sites-enabled/kiss.conf          （443，kisss.ai/www.kisss.ai）
+#   /etc/nginx/sites-enabled/kiss-cdn-origin.conf（8081，Bunny 回源，server_name _）
+# 改完 nginx -t && nginx -s reload，再 purge 一次 pullzone。
+
+location = /ai/sw.js {
+    alias /www/wwwroot/douyin/ai-girl-malaysia.com/sw.js;
+    default_type application/javascript;
+    add_header Cache-Control "no-cache, must-revalidate";
+    add_header Service-Worker-Allowed "/ai/";
+}
+location = /ai/site-manifest.json {
+    alias /www/wwwroot/douyin/ai-girl-malaysia.com/site-manifest.json;
+    default_type application/json;
+    add_header Cache-Control "no-cache, must-revalidate";
+}
