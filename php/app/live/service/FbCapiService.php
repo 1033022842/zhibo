@@ -51,17 +51,12 @@ final class FbCapiService
             return false;
         }
 
-        $pixel = self::resolvePixel((string) ($ctx['px'] ?? ''), (string) ($ctx['domain'] ?? ''));
-        if (!$pixel) {
+        // 同一域名可能挂着多个像素（多个广告户各配一条域名），浏览器端 fbq 是逐个 init 的，
+        // 服务端也必须逐个回传；只发第一条会让除排序最靠前以外的广告户永远收不到购物事件。
+        $pixels = self::resolvePixels((string) ($ctx['px'] ?? ''), (string) ($ctx['domain'] ?? ''));
+        if ($pixels === []) {
             Log::info('[capi] 跳过：未匹配到像素 key=' . $key
                 . ' px=' . (string) ($ctx['px'] ?? '') . ' domain=' . (string) ($ctx['domain'] ?? ''));
-            return false;
-        }
-
-        $pixelId = trim((string) ($pixel['pixel_id'] ?? ''));
-        $token   = trim((string) ($pixel['capi_token'] ?? ''));
-        if ($pixelId === '' || $token === '') {
-            Log::info('[capi] 跳过：像素未配置 pixel_id 或服务端回传令牌 key=' . $key . ' pixel_id=' . $pixelId);
             return false;
         }
 
@@ -104,21 +99,32 @@ final class FbCapiService
             $payload['test_event_code'] = $testCode;
         }
 
-        try {
-            $client = new Client(['timeout' => self::TIMEOUT, 'http_errors' => false]);
-            $resp   = $client->post(self::GRAPH . '/' . rawurlencode($pixelId) . '/events', [
-                'query' => ['access_token' => $token],
-                'json'  => $payload,
-            ]);
-            $body = (string) $resp->getBody();
-            Log::info('[capi] ' . $key . ' → ' . $eventName
-                . ' pixel=' . $pixelId . ' http=' . $resp->getStatusCode()
-                . ' resp=' . mb_substr($body, 0, 300));
-            return $resp->getStatusCode() === 200;
-        } catch (\Throwable $e) {
-            Log::warning('[capi] 回传失败 key=' . $key . ' err=' . $e->getMessage());
-            return false;
+        $okCount = 0;
+        foreach ($pixels as $pixel) {
+            $pixelId = trim((string) ($pixel['pixel_id'] ?? ''));
+            $token   = trim((string) ($pixel['capi_token'] ?? ''));
+            if ($pixelId === '' || $token === '') {
+                Log::info('[capi] 跳过：像素未配置 pixel_id 或服务端回传令牌 key=' . $key . ' pixel_id=' . $pixelId);
+                continue;
+            }
+            try {
+                $client = new Client(['timeout' => self::TIMEOUT, 'http_errors' => false]);
+                $resp   = $client->post(self::GRAPH . '/' . rawurlencode($pixelId) . '/events', [
+                    'query' => ['access_token' => $token],
+                    'json'  => $payload,
+                ]);
+                $body = (string) $resp->getBody();
+                Log::info('[capi] ' . $key . ' → ' . $eventName
+                    . ' pixel=' . $pixelId . ' http=' . $resp->getStatusCode()
+                    . ' resp=' . mb_substr($body, 0, 300));
+                if ($resp->getStatusCode() === 200) {
+                    $okCount++;
+                }
+            } catch (\Throwable $e) {
+                Log::warning('[capi] 回传失败 key=' . $key . ' pixel=' . $pixelId . ' err=' . $e->getMessage());
+            }
         }
+        return $okCount > 0;
     }
 
     /**
@@ -202,18 +208,22 @@ final class FbCapiService
     }
 
     /**
-     * 选像素：优先访客绑定的 ?px=，其次按来源域名匹配生效域名，
-     * 都没命中时兜底到「出现次数最多的 pixel_id」那一组，避免无归因订单彻底丢回传
+     * 选像素（复数）：px 精确命中只发那一条；否则把「域名命中的全部像素」都返回
+     * （同一 pixel_id 配了多行时只留一条，避免重复计数）；都没命中时回落到
+     * 「出现次数最多的 pixel_id」那一条，防止无归因订单彻底丢回传。
+     *
+     * 为什么要复数：同一个落地域名常被多个广告户各配一条像素，浏览器端 fbq 是
+     * 逐个 init 的，服务端只发第一条就会出现「注册能收到、购物收不到」的错位。
+     *
+     * @return array<int, array<string, mixed>>
      */
-    private static function resolvePixel(string $px, string $domain): ?array
+    private static function resolvePixels(string $px, string $domain): array
     {
         $rows   = self::pixels();
         $px     = trim($px);
         $domain = self::normHost($domain);
 
-        // ?px= 可能是渠道名之类的脏值（线上 reg_px 存过 "facebook"），
-        // 既不是纯数字、也不等于任何 pixel_id 时当空处理，继续走域名匹配，
-        // 不能因为一个脏值让整条回传链路放弃。
+        // ?px= 可能是渠道名之类的脏值（线上 reg_px 存过 "facebook"）
         if ($px !== '' && !ctype_digit($px)) {
             $isPixelId = false;
             foreach ($rows as $row) {
@@ -227,18 +237,21 @@ final class FbCapiService
             }
         }
 
-        // 1) px 精确匹配（后台行 id 或像素 ID）
+        // 1) px 精确匹配（后台行 id 或像素 ID）：只认这一条
         if ($px !== '') {
             foreach ($rows as $row) {
                 if ((string) $row['id'] === $px || (string) ($row['pixel_id'] ?? '') === $px) {
-                    return $row;
+                    return [$row];
                 }
             }
         }
 
-        // 2) 来源域名匹配（忽略大小写与 www. 前缀，保留 * 通配）
+        // 2) 来源域名匹配：收集全部命中行，按 pixel_id 去重
         if ($domain !== '') {
+            $hits = [];
+            $seen = [];
             foreach ($rows as $row) {
+                $matched = false;
                 foreach (preg_split('/[\s,;]+/', (string) ($row['domains'] ?? '')) ?: [] as $d) {
                     $d = trim($d);
                     if ($d === '') {
@@ -247,20 +260,46 @@ final class FbCapiService
                     if ($d[0] === '*') {
                         $base = self::normHost(substr($d, 1));   // *.example.com → example.com
                         if ($base !== '' && ($domain === $base || str_ends_with($domain, '.' . $base))) {
-                            return $row;
+                            $matched = true;
+                            break;
                         }
                         continue;
                     }
                     if (self::normHost($d) === $domain) {
-                        return $row;
+                        $matched = true;
+                        break;
                     }
                 }
+                if (!$matched) {
+                    continue;
+                }
+                $pid = trim((string) ($row['pixel_id'] ?? ''));
+                if ($pid === '' || trim((string) ($row['capi_token'] ?? '')) === '') {
+                    continue;
+                }
+                if (isset($seen[$pid])) {
+                    continue;
+                }
+                $seen[$pid] = true;
+                $hits[]     = $row;
+            }
+            if ($hits !== []) {
+                usort($hits, static function (array $a, array $b): int {
+                    return [(int) ($a['sort'] ?? 0), (int) ($a['id'] ?? 0)]
+                        <=> [(int) ($b['sort'] ?? 0), (int) ($b['id'] ?? 0)];
+                });
+                if (count($hits) > 1) {
+                    $pids = [];
+                    foreach ($hits as $hit) {
+                        $pids[] = (string) ($hit['pixel_id'] ?? '');
+                    }
+                    Log::info('[capi] 多像素分发 domain=' . $domain . ' pixels=' . implode(',', $pids));
+                }
+                return $hits;
             }
         }
 
-        // 3) 兜底：线上 29 条启用行分属 6 个 pixel_id，「全站唯一像素」这条老兜底等于直接放弃。
-        //    改成选「同一 pixel_id 出现次数最多」的那一组（并列时 sort / id 升序取第一条），
-        //    且该行必须同时配了 pixel_id 与 capi_token，否则发了也是白丢。
+        // 3) 兜底：选「同一 pixel_id 出现次数最多」的那一组（并列时 sort / id 升序取第一条）
         $usable = [];
         $counts = [];
         foreach ($rows as $row) {
@@ -268,11 +307,11 @@ final class FbCapiService
             if ($pid === '' || trim((string) ($row['capi_token'] ?? '')) === '') {
                 continue;
             }
-            $usable[] = $row;
+            $usable[]     = $row;
             $counts[$pid] = ($counts[$pid] ?? 0) + 1;
         }
         if ($usable === []) {
-            return null;
+            return [];
         }
         $bestPid  = '';
         $bestHits = 0;
@@ -291,9 +330,18 @@ final class FbCapiService
                 continue;
             }
             Log::info('[capi] 兜底像素 pixel=' . $bestPid . ' px=' . $px . ' domain=' . $domain);
-            return $row;
+            return [$row];
         }
-        return null;
+        return [];
+    }
+
+    /**
+     * 兼容入口：只要一条像素时用这个
+     */
+    private static function resolvePixel(string $px, string $domain): ?array
+    {
+        $pixels = self::resolvePixels($px, $domain);
+        return $pixels === [] ? null : $pixels[0];
     }
 
     /** 域名归一化：去协议/路径、转小写、去首尾点（通配 *.xx 去 * 后剩 .xx）、去 www. 前缀，便于两侧对称比较 */
