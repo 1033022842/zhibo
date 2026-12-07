@@ -109,52 +109,70 @@ final class InviteCashService
     // ---------------------------------------------------------------- 账户
 
     /**
-     * 读账户（不存在就建一条 0 余额记录）
-     *
-     * @return array{balance_usd:float,frozen_usd:float,total_in_usd:float,total_out_usd:float}
-     */
-    /**
      * 把到期的「待生效」奖励结转到可用余额
      */
     public function settleDue(int $userId): void
     {
         $db = Db::connect('live_mysql');
-        $row = $db->table('lp_invite_cash_account')->where('user_id', $userId)->find();
-        if (!$row) {
-            return;
-        }
-        $pending = round((float) ($row['pending_usd'] ?? 0), 2);
-        $due     = (string) ($row['pending_due_at'] ?? '');
-        if ($pending <= 0 || $due === '' || strtotime($due) > time()) {
-            return;
-        }
-
         $db->startTrans();
         try {
-            $locked = $db->table('lp_invite_cash_account')->where('user_id', $userId)->lock(true)->find() ?: [];
-            $pending = round((float) ($locked['pending_usd'] ?? 0), 2);
-            if ($pending <= 0) {
+            $locked = $db->table('lp_invite_cash_account')->where('user_id', $userId)->lock(true)->find();
+            if (!$locked) {
                 $db->commit();
                 return;
             }
+
+            $now  = date('Y-m-d H:i:s');
+            $rows = $db->table('lp_invite_cash_pending')
+                ->where('user_id', $userId)
+                ->whereNull('released_at')
+                ->where('due_at', '<=', $now)
+                ->lock(true)
+                ->select()->toArray();
+            if (!$rows) {
+                $db->commit();
+                return;
+            }
+
+            $release = 0.0;
+            $ids     = [];
+            foreach ($rows as $row) {
+                $release += (float) $row['amount_usd'];
+                $ids[]    = (int) $row['id'];
+            }
+            $release = round($release, 2);
+            if ($release <= 0) {
+                $db->commit();
+                return;
+            }
+
+            $db->table('lp_invite_cash_pending')->whereIn('id', $ids)->update(['released_at' => $now]);
+
             $before = round((float) ($locked['balance_usd'] ?? 0), 2);
-            $after  = round($before + $pending, 2);
+            $after  = round($before + $release, 2);
+            $pendingLeft = max(0.0, round((float) ($locked['pending_usd'] ?? 0) - $release, 2));
+            $nextDue = $db->table('lp_invite_cash_pending')
+                ->where('user_id', $userId)
+                ->whereNull('released_at')
+                ->order('due_at', 'asc')
+                ->value('due_at');
+
             $db->table('lp_invite_cash_account')->where('user_id', $userId)->update([
                 'balance_usd'     => $after,
-                'pending_usd'     => 0,
-                'pending_due_at'  => null,
-                'updated_at'      => date('Y-m-d H:i:s'),
+                'pending_usd'     => $pendingLeft,
+                'pending_due_at'  => $nextDue ?: null,
+                'updated_at'      => $now,
             ]);
             $db->table('lp_invite_cash_ledger')->insert([
                 'user_id'        => $userId,
                 'direction'      => 1,
-                'amount_usd'     => $pending,
+                'amount_usd'     => $release,
                 'balance_before' => $before,
                 'balance_after'  => $after,
                 'biz_type'       => self::BIZ_PENDING_RELEASE,
                 'biz_id'         => 0,
                 'remark'         => '待生效奖励到期结转',
-                'created_at'     => date('Y-m-d H:i:s'),
+                'created_at'     => $now,
             ]);
             $db->commit();
         } catch (\Throwable $e) {
@@ -210,9 +228,9 @@ final class InviteCashService
         $db = Db::connect('live_mysql');
         $db->startTrans();
         try {
+            $now = date('Y-m-d H:i:s');
             $row = $db->table('lp_invite_cash_account')->where('user_id', $userId)->lock(true)->find();
             if (!$row) {
-                $now = date('Y-m-d H:i:s');
                 $db->table('lp_invite_cash_account')->insert([
                     'user_id'       => $userId,
                     'balance_usd'   => 0,
@@ -236,9 +254,19 @@ final class InviteCashService
             if ($hold) {
                 $days = max(0, $holdDays ?? (int) WalletService::config('invite_cash_hold_days', '7'));
                 $due  = date('Y-m-d H:i:s', time() + $days * 86400);
-                // 多笔待生效取最晚到期，避免提前放款
+                // 每一笔单独记录到期时间，RS 7 天与 CPA 14 天互不拖延
+                $db->table('lp_invite_cash_pending')->insert([
+                    'user_id'    => $userId,
+                    'amount_usd' => $amountUsd,
+                    'due_at'     => $due,
+                    'biz_type'   => $bizType,
+                    'biz_id'     => $bizId,
+                    'remark'     => mb_substr($remark, 0, 180),
+                    'created_at' => $now,
+                ]);
+                // 账户上的 pending_due_at 只用于展示最近一笔到期
                 $prev = (string) ($row['pending_due_at'] ?? '');
-                if ($prev !== '' && strtotime($prev) > strtotime($due)) {
+                if ($prev !== '' && strtotime($prev) < strtotime($due)) {
                     $due = $prev;
                 }
                 $update['pending_usd']    = round((float) ($row['pending_usd'] ?? 0) + $amountUsd, 2);
