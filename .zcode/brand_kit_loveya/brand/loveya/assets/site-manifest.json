@@ -1,19 +1,43 @@
 {
-  "name": "loveya.AI",
-  "short_name": "loveya",
+  "id": "./",
+  "lang": "en",
   "start_url": "./Home.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#18181b",
-  "theme_color": "#18181b",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait",
+  "categories": [
+    "social",
+    "entertainment"
+  ],
+  "name": "Loveya.AI",
+  "short_name": "Loveya",
+  "background_color": "#131313",
+  "theme_color": "#131313",
   "icons": [
     {
-      "src": "./loveya-favicon-v2.png",
-      "sizes": "500x500",
-      "type": "image/png"
+      "src": "./loveya-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "./apple-touch-icon-loveya-v2.png",
+      "src": "./loveya-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./loveya-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./loveya-apple-touch-180.png",
       "sizes": "180x180",
       "type": "image/png"
     }

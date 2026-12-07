@@ -1,0 +1,45 @@
+{
+  "id": "./",
+  "lang": "en",
+  "start_url": "./Home.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait",
+  "categories": [
+    "social",
+    "entertainment"
+  ],
+  "name": "Sugus.ai",
+  "short_name": "Sugus",
+  "background_color": "#131313",
+  "theme_color": "#131313",
+  "icons": [
+    {
+      "src": "./sugus-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./sugus-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./sugus-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./sugus-apple-touch-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

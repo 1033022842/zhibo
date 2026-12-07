@@ -207,6 +207,9 @@ else:
 print('== 自检：代码/注释里的技术标识 %d 行（白名单，含 CDN 主机名与 SugusDialog 等）==' % codeonly)
 PY
 fi
+# ── 4) PWA：manifest / service worker / 图标 / head meta（幂等，重部署不丢）──
+bash "$(dirname "$0")/pwa_apply.sh" "$SITE" 2>&1 | sed 's/^/   /' || echo "   !! PWA 刷新失败（不影响品牌替换，可单独重跑）"
+
 echo "== [$CLIENT] 完成。抽查: =="
 grep -oE '<title>[^<]{0,60}' Home.html | head -1 || true
 grep -oE 'class="logo">[a-zA-Z]+<em>[a-zA-Z.]+' Home.html | head -1 || true

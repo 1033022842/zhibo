@@ -125,6 +125,9 @@ if [ -n "$LEFT" ]; then
   echo "!! 这些文件仍有 Sugus 残留（JS 标识符 SugusDialog/SugusTrack 属正常）:"
   echo "$LEFT"
 fi
+# ── 4) PWA：manifest / service worker / 图标 / head meta（幂等，重部署不丢）──
+bash "$(dirname "$0")/pwa_apply.sh" "$SITE" 2>&1 | sed 's/^/   /' || echo "   !! PWA 刷新失败（不影响品牌替换，可单独重跑）"
+
 echo "== [$CLIENT] 完成。抽查: =="
 grep -oE '<title>[^<]{0,50}' Home.html | head -1 || true
 grep -oE 'class="logo">[a-zA-Z]+<em>[a-zA-Z.]+' Home.html | head -1 || true
