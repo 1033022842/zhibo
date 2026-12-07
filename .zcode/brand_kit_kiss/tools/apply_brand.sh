@@ -32,9 +32,9 @@ sed -i -E \
   -e 's#Sugus<em>\.ai</em>#kisss<em>.ai</em>#g' \
   -e "s/apple-touch-icon-v3\.png/apple-touch-icon-kisss-v5.png?v=$STAMP/g" \
   -e "s/sugus-favicon-v3\.png/kisss-favicon-v5.png?v=$STAMP/g" \
-  -e "s/sugus-wordmark@2x\.png/kisss-wordmark@2x.png?v=$STAMP/g" \
-  -e "s/sugus-wordmark\.png/kisss-wordmark.png?v=$STAMP/g" \
-  -e "s/sugus-logo\.png/kisss-logo.png?v=$STAMP/g" \
+  -e "s/sugus-wordmark@2x\.png/kisss-wordmark-v6@2x.png?v=$STAMP/g" \
+  -e "s/sugus-wordmark\.png/kisss-wordmark-v6.png?v=$STAMP/g" \
+  -e "s/sugus-logo\.png/kisss-logo-v6.png?v=$STAMP/g" \
   -e 's#(/assets/brand/)share_card\.png#\1share_card_kisss.png#g' \
   -e 's#media\.sugus\.ai#media.kisss.ai#g' \
   -e 's#(https?:)?//(www\.)?sugus\.ai#https://kisss.ai#g' \
@@ -98,7 +98,7 @@ if [ -d "$ADMIN_DIST" ]; then
   fi
   # 登录页词标：优先 kit 的 login-logo.png，缺省用客户 logo
   LOGIN_LOGO="$BRAND/assets/login-logo.png"
-  if [ ! -f "$LOGIN_LOGO" ]; then LOGIN_LOGO="$BRAND/assets/kisss-logo.png"; fi
+  if [ ! -f "$LOGIN_LOGO" ]; then LOGIN_LOGO="$BRAND/assets/kisss-logo-v6.png"; fi
   if [ -f "$LOGIN_LOGO" ]; then cp -f "$LOGIN_LOGO" "$ADMIN_DIST/login-logo.png"; fi
   # 浏览器标签图标 / 侧栏图标
   if [ -f "$BRAND/assets/kisss-favicon-v5.png" ]; then
@@ -106,8 +106,8 @@ if [ -d "$ADMIN_DIST" ]; then
     cp -f "$BRAND/assets/kisss-favicon-v5.png" "$ADMIN_DIST/favicon.png"
   fi
   # 打包进 JS 的旧 Sugus 词标（登录兜底/侧栏）：文件名不变，内容换客户词标
-  if [ -f "$BRAND/assets/kisss-wordmark.png" ]; then
-    find "$ADMIN_DIST/assets" -maxdepth 1 -name '*sugus*.png' -exec cp -f "$BRAND/assets/kisss-wordmark.png" {} \; 2>/dev/null || true
+  if [ -f "$BRAND/assets/kisss-wordmark-v6.png" ]; then
+    find "$ADMIN_DIST/assets" -maxdepth 1 -name '*sugus*.png' -exec cp -f "$BRAND/assets/kisss-wordmark-v6.png" {} \; 2>/dev/null || true
   fi
   echo "   标题: $(grep -o '<title>[^<]*' "$ADMIN_DIST/index.html" 2>/dev/null | head -1)"
 fi
