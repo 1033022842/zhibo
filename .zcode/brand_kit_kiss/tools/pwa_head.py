@@ -33,7 +33,9 @@ def head_block(stamp, need_icon, need_touch):
         '<meta name="theme-color" content="%s">' % THEME,
         '<meta name="mobile-web-app-capable" content="yes">',
         '<meta name="apple-mobile-web-app-capable" content="yes">',
-        '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
+        # 站点 viewport 没开 viewport-fit=cover、也没有 env(safe-area-inset) 内边距，
+        # 用 black-translucent 会让顶栏钻到状态栏下面；black 是不透明黑条，内容从下方开始。
+        '<meta name="apple-mobile-web-app-status-bar-style" content="black">',
         "<script>if('serviceWorker' in navigator){"
         "window.addEventListener('load',function(){"
         "navigator.serviceWorker.register('./sw.js').catch(function(){})})}</script>",
