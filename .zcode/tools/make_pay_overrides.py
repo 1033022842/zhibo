@@ -31,8 +31,15 @@ BASE_REV = "50ef9598"
 JS_FILES = ("purchasePoints.js", "subscriptions.js")
 SVG = "taocan_files/usdt-tether.svg"
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from add_pay_flag import GATE  # noqa: E402  （同一份开关文本，避免两处手抄漂移）
+# 历史开关块原文（add_pay_flag.py 已删除，这段仅用于从旧版文件里剥离）
+GATE = """        /* 兼容开关：只有站点点亮 window.PAY_COINS_DYNAMIC 才按后台真实币种渲染；
+           没点亮的站点保持原有 BTC·ETH·LTC 三币展示，行为完全不变。
+           loveya 在 js/brand.js 里打开；全站迁移完成后可删掉这段 legacy 分支。 */
+        if (!window.PAY_COINS_DYNAMIC) {
+            return { title: 'Continue with', sub: 'BTC \\u00b7 ETH \\u00b7 LTC',
+                     icons: PM_COIN_ICON.BTC + PM_COIN_ICON.ETH + PM_COIN_ICON.LTC }
+        }
+"""
 
 
 def git(*args, binary=False):
@@ -54,7 +61,11 @@ def main():
         up = os.path.join(REPO, SITE, "js", name)
         cur = io.open(up, "rb").read()
         if b"PAY_COINS_DYNAMIC" not in cur:
-            print("  !! %s 不含开关，先跑 add_pay_flag.py 再加覆盖" % name)
+            # 已执行过（上游已还原、覆盖目录已就位）→ 幂等跳过
+            if os.path.exists(os.path.join(ov_js, name)):
+                print("  [skip] %s 已是覆盖版结构（上游无开关、覆盖已在）" % name)
+                continue
+            print("  !! %s 不含开关，也没有覆盖版，无法判断该怎么搬" % name)
             return 1
         # 覆盖版 = 现工作区版本 - 开关（LF 归一后按整块删，再还原行尾）
         crlf = b"\r\n" in cur
