@@ -96,7 +96,7 @@ final class InviteService
         Db::connect('live_mysql')->table('lp_user')->where('id', $userId)
             ->update(['affiliate_plan' => $plan, 'updated_at' => date('Y-m-d H:i:s')]);
 
-        return ['plan' => $plan, 'rs_rate' => round($this->rsRate() * 100, 2)];
+        return ['plan' => $plan, 'rs_rate' => round($this->effectiveRsRate($userId) * 100, 2)];
     }
 
     /**
@@ -123,12 +123,72 @@ final class InviteService
     }
 
     /**
-     * 新版有效比例：先看用户专属比例，再用 30% 全局配置。
+     * Revenue Share 阶梯：邀请人数越多，后续充值返佣比例越高。
+     * 只按已绑定（注册成功）的好友数计算，不影响历史已结算佣金。
+     */
+    public static function rsTiers(): array
+    {
+        return [
+            ['min' => 1,  'max' => 9,    'rate' => 30.0, 'label' => '1–9 friends'],
+            ['min' => 10, 'max' => 19,   'rate' => 35.0, 'label' => '10–19 friends'],
+            ['min' => 20, 'max' => 49,   'rate' => 40.0, 'label' => '20–49 friends'],
+            ['min' => 50, 'max' => null, 'rate' => 50.0, 'label' => '50+ friends'],
+        ];
+    }
+
+    public static function rsRateForCount(int $count): float
+    {
+        if ($count >= 50) {
+            return 0.50;
+        }
+        if ($count >= 20) {
+            return 0.40;
+        }
+        if ($count >= 10) {
+            return 0.35;
+        }
+
+        return 0.30;
+    }
+
+    public static function rsTierLabel(int $count): string
+    {
+        if ($count >= 50) {
+            return '50+ friends';
+        }
+        if ($count >= 20) {
+            return '20–49 friends';
+        }
+        if ($count >= 10) {
+            return '10–19 friends';
+        }
+
+        return 'Under 10 friends';
+    }
+
+    public function invitedCount(int $userId): int
+    {
+        if ($userId <= 0) {
+            return 0;
+        }
+        try {
+            return (int) Db::connect('live_mysql')->table('lp_invite_record')
+                ->where('inviter_id', $userId)->count();
+        } catch (\Throwable $e) {
+            return 0;
+        }
+    }
+
+    /**
+     * 新版有效比例：按邀请人数取阶梯；旧的 invite_recharge_rate 只服务 flag-off 旧口径。
      */
     public function effectiveRsRate(int $inviterId): float
     {
-        // v2 统一按站点 30% 执行；旧的 invite_recharge_rate 只服务 flag-off 的旧口径
-        return self::rsRate();
+        if (!self::v2Enabled()) {
+            return $this->rechargeRate($inviterId);
+        }
+
+        return self::rsRateForCount($this->invitedCount($inviterId));
     }
 
     /**
@@ -272,6 +332,8 @@ final class InviteService
             'affiliate_v2'       => $v2,
             'plan'               => $plan,
             'rs_rate'            => round(($v2 ? $this->effectiveRsRate($userId) : $this->rechargeRate($userId)) * 100, 2),
+            'rs_tier'            => $v2 ? self::rsTierLabel((int) ($row['invited_count'] ?? 0)) : '',
+            'rs_tiers'           => self::rsTiers(),
             'cpa_tiers'          => [
                 ['min' => 0,     'max' => 49.98,  'amount' => 0,   'label' => 'Under $49.99'],
                 ['min' => 49.99, 'max' => 99.98,  'amount' => 20,  'label' => '$49.99–$99.98'],
@@ -531,7 +593,7 @@ final class InviteService
      */
     /**
      * 新版联盟计划：Revenue Share 每笔复购 / CPA 首单只结一次。
-     * 计划与比例在绑定时快照，和邀请人之后的切换无关。
+     * 计划在绑定时快照；Revenue Share 比例按当前邀请人数阶梯实时计算。
      */
     private function payV2($db, array $record, int $orderId, string $orderNo, float $payUsd): void
     {
@@ -624,10 +686,8 @@ final class InviteService
             return;
         }
 
-        $rate = (float) ($record['rs_rate'] ?? 0);
-        if ($rate <= 0) {
-            $rate = $this->effectiveRsRate($inviterId);
-        }
+        // 阶梯比例按“当前已绑定好友数”实时计算，历史已结算佣金不回改
+        $rate = $this->effectiveRsRate($inviterId);
         $rate = max(0.0, min(1.0, $rate));
         $cashUsd = round($payUsd * $rate, 2);
         if ($cashUsd <= 0) {

@@ -455,6 +455,14 @@ img,svg{display:block}
 .records-panel .rec-empty{margin:auto 0;padding:32px 0}
 .records-panel [role="tabpanel"]{flex:1;display:flex;min-height:0}
 .records-panel [role="tabpanel"][hidden]{display:none!important}
+
+/* Revenue Share tiers */
+.plan{cursor:pointer}
+.plan .plan-btn{cursor:pointer}
+.plan .unit b{color:#fff;font-weight:600}
+.tiers tr.is-current td{background:rgba(255,53,110,.09);color:#fff;font-weight:600}
+.tiers tr.is-current td:first-child{box-shadow:inset 3px 0 0 var(--pink);padding-left:10px}
+.tiers-body[hidden]{display:none!important}
 </style>
 </head>
 <body data-page="inviter-v2">
@@ -480,7 +488,7 @@ img,svg{display:block}
       <div class="hero-copy">
         <p class="hero-pill"><i aria-hidden="true"></i>Invite &amp; earn · No application</p>
         <h1><em>Kisss</em> Affiliate<br>Program</h1>
-        <p class="lede">Share your link. Earn in cash. Get <strong>30% Revenue Share</strong> on eligible token top-ups, or <strong>up to $200 CPA</strong> on a new customer's first top-up.</p>
+        <p class="lede">Share your link. Earn in cash. Get <strong>30%–50% Revenue Share</strong> on eligible token top-ups, or <strong>up to $200 CPA</strong> on a new customer's first top-up.</p>
         <p class="fine">One link for both plans <span>·</span> Tokens stay separate <span>·</span> USDT payouts</p>
       </div>
 
@@ -551,15 +559,16 @@ img,svg{display:block}
           <div class="plan-top">
             <div>
               <h3>Revenue Share</h3>
-              <div class="rate">30<span class="pct">%</span></div>
-              <p class="unit">of eligible token top-ups</p>
+              <div class="rate"><span id="rs-rate-value">30</span><span class="pct">%</span></div>
+              <p class="unit">of eligible token top-ups · up to <b>50%</b></p>
             </div>
             <span class="chip good" data-plan-chip="rs">Active</span>
           </div>
           <p class="desc">A cut of everything your referrals spend on tokens, for as long as they keep coming back. Best for creators and communities that trust you.</p>
           <ul class="ticks">
             <li>First top-up and every repeat top-up</li>
-            <li>$99.99 paid → $30.00 commission</li>
+            <li id="rs-example">At 30%: $99.99 paid → $30.00 commission</li>
+            <li id="rs-tier-line">Invite 10 → 35% · 20 → 40% · 50 → 50%</li>
             <li>Paid into your USD wallet after a 7-day hold</li>
           </ul>
           <div class="plan-foot">
@@ -581,6 +590,7 @@ img,svg{display:block}
             <li>$299.99 first top-up → $200 commission</li>
             <li>One payout per referral; later top-ups don't count</li>
             <li>First top-up under $49.99 earns no CPA</li>
+            <li>Paid into your USD wallet after a 14-day hold</li>
           </ul>
           <div class="plan-foot">
             <button type="button" class="btn plan-btn" data-plan="cpa">Switch to CPA</button>
@@ -590,9 +600,21 @@ img,svg{display:block}
 
       <p class="notice" id="plan-notice">Switching only changes attribution for new sign-ups. Your link and current balance stay the same.</p>
 
-      <details class="tiers">
-        <summary>CPA first top-up tiers</summary>
-        <div class="tiers-body">
+      <details class="tiers" id="plan-details">
+        <summary id="plan-details-title">Revenue Share tiers</summary>
+        <div class="tiers-body" id="rs-tier-body">
+          <table>
+            <thead><tr><th>Invited friends</th><th>Revenue Share</th></tr></thead>
+            <tbody id="rs-tier-rows">
+              <tr data-rs-tier="1"><td>1 – 9</td><td>30%</td></tr>
+              <tr data-rs-tier="10"><td>10 – 19</td><td>35%</td></tr>
+              <tr data-rs-tier="20"><td>20 – 49</td><td>40%</td></tr>
+              <tr data-rs-tier="50"><td>50 or more</td><td><strong>50%</strong></td></tr>
+            </tbody>
+          </table>
+          <p class="fine">Your rate updates when your confirmed sign-ups reach the next tier and applies to future eligible top-ups. Commission already paid keeps the rate it was earned at.</p>
+        </div>
+        <div class="tiers-body" id="cpa-tier-body" hidden>
           <table>
             <thead><tr><th>First paid token top-up</th><th>CPA</th></tr></thead>
             <tbody>
@@ -728,7 +750,7 @@ img,svg{display:block}
       <div class="faq">
         <details open><summary>Do I need to apply?</summary><p>No. Sign in to Kisss and your referral link is ready. There is no form, queue or manual approval step.</p></details>
         <details><summary>Can I switch between Revenue Share and CPA?</summary><p>Yes. Open My wallet and switch. The change applies to friends who sign up after the switch; existing referrals keep the plan saved when they joined.</p></details>
-        <details><summary>What counts for Revenue Share?</summary><p>30% of the confirmed USD value of eligible token top-ups made by your referrals, including repeat top-ups. Membership and subscription payments do not count. Commission becomes available after a 7-day hold.</p></details>
+        <details><summary>What counts for Revenue Share?</summary><p>30%–50% of the confirmed USD value of eligible token top-ups made by your referrals, including repeat top-ups. Your rate rises as your confirmed invite count reaches 10, 20 and 50 friends. Membership and subscription payments do not count. Commission becomes available after a 7-day hold.</p></details>
         <details><summary>What counts for CPA?</summary><p>One fixed payout on a referral's first confirmed token top-up. The amount depends on that first top-up: $20, $50, $110 or $200. If the first top-up is below $49.99, no CPA is due and later top-ups do not qualify. CPA becomes available after a 14-day hold.</p></details>
         <details><summary>Why are Tokens and cash separate?</summary><p>Customers receive Tokens for spending on Kisss. Your commission is real USD, held in a separate balance. Tokens are not cash, cannot be withdrawn and cannot be converted into a payout.</p></details>
         <details><summary>When can I withdraw?</summary><p>Once your available USD balance reaches $100, request a USDT payout in My wallet. Requests are reviewed before payout; processing time can vary with network conditions.</p></details>
@@ -902,6 +924,12 @@ img,svg{display:block}
   let accessToken = token();
   let data = null;
   let plan = 'rs';
+  let rsTiers = [
+    { min: 1, max: 9, rate: 30, label: '1–9 friends' },
+    { min: 10, max: 19, rate: 35, label: '10–19 friends' },
+    { min: 20, max: 49, rate: 40, label: '20–49 friends' },
+    { min: 50, max: null, rate: 50, label: '50+ friends' }
+  ];
   let currentCode = '';
   let planBusy = false;
   let toastTimer = 0;
@@ -1064,8 +1092,48 @@ img,svg{display:block}
     return labels[value] || labels.rs;
   }
 
+  function showPlanDetails(value) {
+    const rs = value !== 'cpa';
+    const title = $('plan-details-title');
+    if (title) title.textContent = rs ? 'Revenue Share tiers' : 'CPA first top-up tiers';
+    if ($('rs-tier-body')) $('rs-tier-body').hidden = !rs;
+    if ($('cpa-tier-body')) $('cpa-tier-body').hidden = rs;
+  }
+
+  function renderRsTiers(tiers, count) {
+    if (Array.isArray(tiers) && tiers.length) rsTiers = tiers;
+    const rows = $('rs-tier-rows');
+    if (!rows) return;
+    rows.innerHTML = rsTiers.map((tier) => {
+      const min = Number(tier.min) || 0;
+      const max = tier.max === null || tier.max === undefined ? null : Number(tier.max);
+      const rate = Number(tier.rate) || 0;
+      const current = Number(count) >= min && (max === null || Number(count) <= max);
+      const label = (max === null ? min + ' or more' : min + ' – ' + max);
+      return '<tr data-rs-tier="' + min + '"' + (current ? ' class="is-current"' : '') + '>' +
+        '<td>' + label + '</td><td>' + (rate === 50 ? '<strong>' + rate + '%</strong>' : rate + '%') + '</td></tr>';
+    }).join('');
+  }
+
+  function updateRsCard(rate, count, tierLabel) {
+    const value = Number(rate) || 30;
+    if ($('rs-rate-value')) $('rs-rate-value').textContent = String(Math.round(value * 10) / 10).replace(/\.0$/, '');
+    if ($('rs-example')) {
+      $('rs-example').textContent = 'At ' + value + '%: $99.99 paid → ' + money(99.99 * value / 100) + ' commission';
+    }
+    if ($('rs-tier-line')) {
+      $('rs-tier-line').textContent = 'Your tier: ' + value + '% · ' + (Number(count) || 0) + ' friends invited';
+    }
+    renderRsTiers(rsTiers, Number(count) || 0);
+    if (tierLabel) {
+      const line = $('rs-tier-line');
+      if (line) line.title = tierLabel;
+    }
+  }
+
   function applyPlan(value) {
     plan = value === 'cpa' ? 'cpa' : 'rs';
+    showPlanDetails(plan);
     const authed = !!accessToken;
 
     document.querySelectorAll('[data-plan-card]').forEach((card) => {
@@ -1301,6 +1369,7 @@ img,svg{display:block}
     setLink();
     plan = d.plan === 'cpa' ? 'cpa' : 'rs';
     applyPlan(plan);
+    updateRsCard(Number(d.rs_rate) || 30, Number(d.invited_count) || 0, d.rs_tier);
 
     $('stat-invited').textContent = String(Number(d.invited_count) || 0);
     $('stat-paying').textContent = String(Number(d.premium_friends) || 0);
@@ -1320,6 +1389,7 @@ img,svg{display:block}
     currentCode = '';
     setLink();
     applyPlan('rs');
+    updateRsCard(30, 0, 'Under 10 friends');
     $('stat-invited').textContent = '—';
     $('stat-paying').textContent = '—';
     $('stat-available').textContent = '—';
@@ -1463,6 +1533,8 @@ img,svg{display:block}
       const res = await api(API.plan, { method: 'POST', body: { plan: value } });
       plan = res && res.plan === 'cpa' ? 'cpa' : 'rs';
       if (data) data.plan = plan;
+      if (res && res.rs_rate) updateRsCard(Number(res.rs_rate) || 30, Number(data && data.invited_count) || 0, data && data.rs_tier);
+      showPlanDetails(plan);
       $('plan-notice').textContent = planLabel(plan) + ' is now active for new referrals. Your link and current balance are unchanged.';
       toast('Plan updated for new referrals.');
     } catch (e) {
@@ -1471,6 +1543,13 @@ img,svg{display:block}
       planBusy = false;
       applyPlan(plan);
     }
+  }
+
+  function openPlanDetails(value) {
+    const details = $('plan-details');
+    if (details) details.open = true;
+    showPlanDetails(value);
+    if (accessToken) choosePlan(value);
   }
 
   async function submitWithdraw(event) {
@@ -1515,7 +1594,17 @@ img,svg{display:block}
       el.addEventListener('click', () => setView(el.dataset.view, true));
     });
     document.querySelectorAll('[data-plan]').forEach((btn) => {
-      btn.addEventListener('click', () => choosePlan(btn.dataset.plan));
+      btn.addEventListener('click', () => {
+        if ($('plan-details')) $('plan-details').open = true;
+        showPlanDetails(btn.dataset.plan);
+        choosePlan(btn.dataset.plan);
+      });
+    });
+    document.querySelectorAll('[data-plan-card]').forEach((card) => {
+      card.addEventListener('click', (event) => {
+        if (event.target.closest('[data-plan]')) return;
+        openPlanDetails(card.dataset.planCard);
+      });
     });
     document.querySelectorAll('[data-share]').forEach((btn) => {
       btn.addEventListener('click', () => shareLink(btn.dataset.share));
