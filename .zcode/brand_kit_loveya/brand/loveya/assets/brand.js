@@ -9,10 +9,6 @@
 (function () {
   'use strict'
 
-  /* 本店只收 USDT：让 purchasePoints.js / subscriptions.js 按后台实际启用的通道渲染，
-     而不是写死 BTC/ETH/LTC。没设这个开关的站点（sugus/heygirl/kiss）行为完全不变。 */
-  window.PAY_COINS_DYNAMIC = true
-
   var DOMAINS = ['loveya.ai', 'loveya.live', 'loveya.chat', 'loveya.me']
   var DEFAULT_BRAND = 'Loveya.AI'
 

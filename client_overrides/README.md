@@ -31,10 +31,14 @@ git push origin main
 |---|---|---|---|
 | `image-sugus/` | sugus | `Image.html`、`js/customVideo.js`（`media/gs/` 由服务器按 `media-src/` 清单自拉，不入库也不随同步上传） | 新版图片页（瀑布流卡片视频自动播放 + 生成器式弹窗）+ AI 工作室卡片 |
 | `image-heygirl/` | heygirl | `Image.html`、`js/customVideo.js` | 同上（与 sugus 同客户，功能须保持一致） |
+| `loveya-pay/` | loveya（原 kelymi） | `js/purchasePoints.js`、`js/subscriptions.js`、`taocan_files/usdt-tether.svg` | 支付行按后台真实通道渲染，单通道时显示 `USDT · TRC-20`（loveya 只收 USDT-TRC20）；其余三站继续用上游写死 BTC·ETH·LTC 的版本 |
 
 > **sugus 与 heygirl 是同一个客户**，两份覆盖文件除脚本版本号（`shell-new.js?v=`、
 > `creator-guide.js?v=`）外应保持内容一致。改一处必须同步另一处。
 > chinoir / kiss 是别的客户，新版图片页和 AI 工作室卡片**都不部署**给它们。
+> **loveya 的支付渲染也在本目录**（`loveya-pay/`）：它只收 USDT-TRC20，需要按
+> `/api/v1/recharge/channels` 动态渲染；上游两个 js 保持写死的 BTC·ETH·LTC，
+> 所以 sugus / heygirl / kiss 的支付行一个字节都没变（2026-12-07）。
 
 页面若带专属脚本（`Image.html` 引用 `./js/customVideo.js`），**必须一并覆盖**：
 只覆盖 HTML 会让客户页加载上游脚本，DOM 与逻辑对不上（新版页面无渲染、控制台报错）。
@@ -75,6 +79,8 @@ grep -n overrides .zcode/sync_clients.py
 
 - 改 sugus / heygirl 的 `Image.html` 或 `js/customVideo.js` **只能改对应变体目录**；
   改上游 `ai-girl-malaysia.com/Image.html` 只会影响 chinoir / kiss。
+- 同理，loveya 的支付渲染只能改 `loveya-pay/` 里的两个 js；**不要**在共用 js 里加
+  「站点开关」来承载单站差异（2026-12-07 试过 `PAY_COINS_DYNAMIC`，已撤销）。
 - 只覆盖 HTML 不覆盖配套脚本（或反之）会造成「页面新、逻辑旧」，两者必须成对更新。
 - 不要手改客户服务器上的覆盖页，也不要在客户仓库里手敲
   `git checkout douyin/main -- ai-girl-malaysia.com/Image.html`（会把客户版冲掉）。

@@ -102,6 +102,10 @@ CLIENTS = {
             "ai-girl-malaysia.com/privacy.html",
             "ai-girl-malaysia.com/terms.html",
         ],
+        # 支付行按后台真实通道渲染（本店只收 USDT-TRC20）：实现放在覆盖目录，
+        # 上游 js 保持写死 BTC·ETH·LTC 的版本 —— sugus/heygirl/kiss 零感知。
+        # 覆盖文件：js/purchasePoints.js、js/subscriptions.js、taocan_files/usdt-tether.svg
+        "overrides": "client_overrides/loveya-pay",
     },
     # kiss（第四项目）：2026-10-19 初始化；2026-11-10 旧机（103.217.252.52）故障后
     # 迁到新服务器 111.90.150.230，SSH 端口非标准 20203（配置里用 "port" 指定）

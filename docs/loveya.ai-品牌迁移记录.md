@@ -93,28 +93,29 @@ ls -l /root/site_backup_before_usdt_20261207/
 4. 后台 SPA（`admin/dist`）已确认干净：标题 `Loveya Admin`，logo/favicon/login-logo 都是 loveya 资产，
    0 处 `chinoir`/`kelymi`；登录页 JS 里内联的 `alt:\`Sugus\`` 也已改成 `alt:\`Loveya\``（图片内容早被覆盖）。
 
-## 八、跨站共用代码怎么改才不伤其他站（`window.PAY_COINS_DYNAMIC`）
+## 八、单站支付差异怎么落地（`client_overrides/loveya-pay/`，2026-12-07 修正）
 
-四个站共用同一份上游前端，任何提交到 `ai-girl-malaysia.com/js/` 的改动都会在下一次
-`sync_clients.py` 时被推到 sugus / heygirl / kiss。所以「只给 loveya 改支付展示」这件事
-不能靠改文件本身，只能靠开关：
+四个站共用同一份上游前端，`ai-girl-malaysia.com/` 里的任何提交都会在下一次
+`sync_clients.py` 时推到 sugus / heygirl / kiss。**正确做法不是在上游加开关，而是走仓库
+原有的客户差异化机制**：`client_overrides/<变体>/`（目录结构 = 站点根镜像，
+见 `client_overrides/README.md` 与 SOP 第 3/7 条）。
 
-```js
-// js/purchasePoints.js、js/subscriptions.js 里的 pmCoinRow()
-if (!window.PAY_COINS_DYNAMIC) {
-    return { title: 'Continue with', sub: 'BTC \u00b7 ETH \u00b7 LTC',
-             icons: PM_COIN_ICON.BTC + PM_COIN_ICON.ETH + PM_COIN_ICON.LTC }
-}
-```
+| 位置 | 内容 |
+|---|---|
+| `client_overrides/loveya-pay/js/purchasePoints.js` | 上游版 + `PM_COIN_ICON`（含 USDT）+ `pmChainShort()` + `pmCoinRow()`：按 `/api/v1/recharge/channels` 渲染 |
+| `client_overrides/loveya-pay/js/subscriptions.js` | 同上（订阅页共用 `renderMethods`） |
+| `client_overrides/loveya-pay/taocan_files/usdt-tether.svg` | 40×40 Tether 图标（`taocan_files/` 属 `*_files`，默认不推，只有覆盖目录会带上去） |
+| `CLIENTS["kelymi"]["overrides"]` | `client_overrides/loveya-pay`（`--client loveya` 是它的别名） |
 
-- 开关**由品牌包打开**：`brand/loveya/assets/brand.js` 第二行 `window.PAY_COINS_DYNAMIC = true`，
-  由 `apply_brand_loveya.sh` 拷到 `js/brand.js`；sugus / heygirl / kiss 的 `brand.js` 没有这句。
-- 为什么不是给三站加 `exclude`：`exclude` 只挡服务器推送，`sync_clients.py` 里
-  `git checkout douyin/main -- ai-girl-malaysia.com/` 仍会把新文件写进客户仓库，
-  于是「仓库 = 服务器」这条约束当场破掉，下次同步又会来回打架。开关是唯一不破坏该约束的做法。
-- 为什么不是改动后停在上游不提交：`sync_client()` 第 0 步会拒绝在 `ai-girl-malaysia.com`
-  有未提交改动时同步，一提交就卡死其他站的发布。
-- 已实测两种分支（用仓库里的真实代码跑 node）：开关关闭时输出
-  `Continue with / BTC · ETH · LTC / Bitcoin+Ethereum+Litecoin` 三个图标，与改动前逐字节一致；
-  开关打开且后台只有 USDT-TRC20 时输出 `Pay with / USDT · TRC-20 / Tether USD`。
-- 全部站点都切到「按后台通道渲染」后，删掉这段 legacy 分支和 `PAY_COINS_DYNAMIC` 即可。
+- 上游 `ai-girl-malaysia.com/js/{purchasePoints,subscriptions}.js` **恢复成原始字节**
+  （`git diff 50ef9598 -- …` 为空），sugus / heygirl / kiss 的支付行零变化。
+- 效果：loveya 后台只剩 `USDT-（TRC20）` 一条通道 → 支付行显示 `Pay with / USDT · TRC-20 / Tether`；
+  多币站仍显示 `Continue with / BTC · ETH · LTC`（它们后台是 7 条通道，本来就该给真实币种，
+  但那是各自客户的决定，不在这次改动范围）。
+- 覆盖机制的固有成本：上游这两个 js 升级后要手工把改动合并回覆盖目录
+  （与 `image-sugus/` 的 `customVideo.js` 同理），README 里已写明。
+- **走过的弯路（别再走）**：第一版在上游 js 里插 `window.PAY_COINS_DYNAMIC` 开关、
+  由品牌包 `brand.js` 点亮。它确实让三站输出逐字节不变，但本质是把「站点分支」塞进共用代码，
+  每加一个站就多一个开关，且同步时仍要推这两份文件给三站。已撤销（`84f95795` → 本次修正提交）。
+  另外两条路也否掉了：给三站加 `exclude` 只挡服务器推送，`git checkout douyin/main -- ai-girl-malaysia.com/`
+  仍会把新文件写进客户仓库，破坏「仓库 = 服务器」；改动不提交则 `sync_client()` 第 0 步会卡住其他站发布。

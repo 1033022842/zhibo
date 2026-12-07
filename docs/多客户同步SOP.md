@@ -230,6 +230,7 @@ client_overrides/
 |---|---|---|---|
 | `image-sugus` | sugus | `Image.html`、`js/customVideo.js`（`media/gs/` 由服务器按 `media-src/` 清单自拉） | 新版图片页（瀑布流卡片视频自动播放 + 生成器式弹窗） |
 | `image-heygirl` | heygirl | `Image.html`、`js/customVideo.js` | 同上 |
+| `loveya-pay` | loveya（原 kelymi） | `js/purchasePoints.js`、`js/subscriptions.js`、`taocan_files/usdt-tether.svg` | 支付行按后台通道渲染（loveya 只收 USDT-TRC20，显示 `USDT · TRC-20`）；sugus/heygirl/kiss 仍用上游写死的 BTC·ETH·LTC |
 
 > **两家共用一个客户，功能必须一致**：sugus 与 heygirl 属同一客户，`Image.html` /
 > `js/customVideo.js` 两份覆盖文件除脚本版本号外应保持**内容一致**。改一处必须同步另一处，

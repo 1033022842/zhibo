@@ -134,51 +134,9 @@
 
     var PM_CARD_ICON = '<img src="./subscriptions2_files/visa-57fb92185412d274068aa73ef3a863471f998aaf1c9917782e6df628b45532d8.svg" alt="Visa">' +
         '<img src="./subscriptions2_files/mastercard-ffed11dee9eb67d50b5c8cf60a4ae891032a34d74f23d2a9987a3e36c0e918fe.svg" alt="Mastercard">'
-    // 链上币种图标：显示哪个币由后台启用的渠道决定，不再写死 BTC/ETH/LTC
-    var PM_COIN_ICON = {
-        BTC: '<img src="./taocan_files/bitcoin-eb1103743040983f739826c12ef909c787ed1e6104bb0f5eff7112d31fde0036.svg" alt="Bitcoin">',
-        ETH: '<img src="./taocan_files/eth-0f77f739edf37b7fc60d467b5fb8317f4467f3bfce952c865551f5d8f4953124.svg" alt="Ethereum">',
-        LTC: '<img src="./taocan_files/litecoin-39b215ee717df466cd2599dc7a1f63ad0e05d619dca3a8b1a74be7112954086d.svg" alt="Litecoin">',
-        USDT: '<img src="./taocan_files/usdt-tether.svg" alt="Tether USD">'
-    }
-
-    /** "TRON (TRC-20)" → "TRC-20"：括号里是网络短名，没括号就用原文 */
-    function pmChainShort(label) {
-        var t = String(label || '').replace(/\s+/g, ' ').trim()
-        var m = t.match(/\(([^)]+)\)/)
-        return m ? m[1] : t
-    }
-
-    /** 链上支付行：只列后台实际启用的币种（同币多链合并）；单币单链时把网络一起带上 */
-    function pmCoinRow() {
-        /* 兼容开关：只有站点点亮 window.PAY_COINS_DYNAMIC 才按后台真实币种渲染；
-           没点亮的站点保持原有 BTC·ETH·LTC 三币展示，行为完全不变。
-           loveya 在 js/brand.js 里打开；全站迁移完成后可删掉这段 legacy 分支。 */
-        if (!window.PAY_COINS_DYNAMIC) {
-            return { title: 'Continue with', sub: 'BTC \u00b7 ETH \u00b7 LTC',
-                     icons: PM_COIN_ICON.BTC + PM_COIN_ICON.ETH + PM_COIN_ICON.LTC }
-        }
-        var units = [], icons = '', seen = {}, iconCount = 0
-        for (var i = 0; i < channels.length; i++) {
-            var ch = channels[i] || {}
-            var unit = String(ch.unit || '').toUpperCase() || 'USDT'
-            if (seen[unit]) { continue }
-            seen[unit] = true
-            units.push(unit)
-            if (PM_COIN_ICON[unit] && iconCount < 3) { icons += PM_COIN_ICON[unit]; iconCount++ }
-        }
-        if (!units.length) { units.push('USDT') }
-        var single = units.length === 1 && channels.length === 1
-        var sub
-        if (single) {
-            var chain = pmChainShort(channels[0].chain_label || channels[0].chain)
-            sub = chain ? units[0] + ' \u00b7 ' + chain : units[0]
-        } else {
-            sub = units.slice(0, 4).join(' \u00b7 ')
-            if (units.length > 4) { sub += ' +' + (units.length - 4) }
-        }
-        return { title: single ? 'Pay with' : 'Continue with', sub: sub, icons: icons }
-    }
+    var PM_COIN_ICONS = '<img src="./taocan_files/bitcoin-eb1103743040983f739826c12ef909c787ed1e6104bb0f5eff7112d31fde0036.svg" alt="Bitcoin">' +
+        '<img src="./taocan_files/eth-0f77f739edf37b7fc60d467b5fb8317f4467f3bfce952c865551f5d8f4953124.svg" alt="Ethereum">' +
+        '<img src="./taocan_files/litecoin-39b215ee717df466cd2599dc7a1f63ad0e05d619dca3a8b1a74be7112954086d.svg" alt="Litecoin">'
 
     function pmClean(s) { return String(s || '').replace(/[<>"]/g, '') }
     /* 支付行副标题：卡按币种，链上给 on-chain */
@@ -262,11 +220,10 @@
         // 版式：加密货币独占第一排，信用卡与各本币通道两列排；点任意一格直接进入支付
         var html = ''
         if (avail.crypto) {
-            var coinRow = pmCoinRow()
             html += '<button type="button" class="pm-row" data-pm-method="crypto">' +
-                '<span class="pm-row-main"><span class="pm-row-text">' + coinRow.title + '</span>' +
-                '<span class="pm-row-sub">' + coinRow.sub + '</span></span>' +
-                (coinRow.icons ? '<span class="pm-row-icons">' + coinRow.icons + '</span>' : '') +
+                '<span class="pm-row-main"><span class="pm-row-text">Continue with</span>' +
+                '<span class="pm-row-sub">BTC \u00b7 ETH \u00b7 LTC</span></span>' +
+                '<span class="pm-row-icons">' + PM_COIN_ICONS + '</span>' +
                 '<span class="pm-row-chev"></span></button>'
         }
         if (avail.card) {
