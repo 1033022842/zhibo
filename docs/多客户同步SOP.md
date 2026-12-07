@@ -105,6 +105,10 @@ gitee heygirl.git  gitee zhibo.git         gitee kelymi.git   gitee kisss.git
 8. **文档/脚本只有一个正式版，不留 `文档/` 副本**：同步脚本以 `.zcode/sync_clients.py` 为准，
    流程文档以 `docs/多客户同步SOP.md` 为准；本地草稿一律直接改这两处再提交，
    不要再往 `文档/` 放拷贝（2026-10-26 清理：两份副本分别落后 17 行 / 240 行，容易照着旧版操作）
+9. **服务器上跑 PHP CLI 必须降权**：用 root 跑脚本会生成 root 属主的 `runtime/cache/**`、
+   `runtime/media_cache/list_*.json`，php-fpm（www-data）随后写不进去 → 后台登录 500、会员列表空白
+   （12-07 sugus + kiss 同时中招）。一律 `sudo -u www-data php …`；已经跑过的收尾
+   `chown -R www-data:www-data /www/wwwroot/douyin/php/runtime`，体检 `find runtime -not -user www-data`
 
 ## 三、环境准备（一次性，新同事上手清单）
 
@@ -589,6 +593,9 @@ python .zcode/sync_clients.py --client kiss                                    #
 | **MPA 静态资源走 CDN 的零风险做法**（10-21 kiss） | 想让首页也加速，但直接把 `kisss.ai` 的 A 记录指到 CDN 会连带支付回调 `/api/v1/recharge/notify*`、后台 `/admin/`、WebSocket 一起过 CDN，风险高 | 只改 HTML 里的**子资源引用**（`./js/ ./_shared/ ./assets/ ./<页面>_files/` → CDN 域名），页面跳转 `.html`、favicon、`/api/`、`/ws/` 保持同源。登录态是 localStorage + `Authorization` 头，不依赖同源 cookie，不受影响。实现：`apply_brand.sh` 第 3.5 节 + `brand/<客户>/cdn_assets.env`（留空=关闭） |
 | **Bunny zone 挂 `/api/` 能通，但 WebSocket 必须 HTTP/1.1**（10-21） | 用 `curl` 测 WebSocket 升级通常拿到 `000`，因为 curl 默认 HTTP/2，而 WS 升级要求 HTTP/1.1 | 加 `--http1.1` 或用 Python 原生 socket 握手；正确结果 `101 Switching Protocols`。Bunny Pull Zone 支持 WS 透传，无需额外开关 |
 | **客户站点页面被覆盖后品牌回退成 Sugus**（10-30 heygirl） | `heygirl.chat/ai/Home.html` 的 `<title>` 和侧栏字标又变回 `Sugus.ai`（10-15 / 10-17 之后第三次）。原因是上游中性基线被写回客户站点（单文件上传、回填、`git checkout`、手工 cp 都可能），但没有重跑品牌脚本；而 `Home.html` 本身不引 `js/brand.js`，前台无法自愈 | ① **任何**向客户服务器写 HTML/JS 的动作（`sync_clients.py`、宝塔/IDE 上传、手工 cp、`git checkout`）之后必须立即 `bash /opt/brand-kit/tools/apply_brand.sh <客户>`；② 验收不能只看主域，要覆盖全部别名域名：`for h in heygirl.live heygirl.chat heygirl.cam heygirl.fun heygirl.one heygirl.shop; do printf '%-15s ' $h; curl -s https://$h/ai/Home.html \| grep -o '<title>[^<]*'; done`，并同时核对 `img src=*wordmark*` 与 `class="logo">`；③ heygirl 的 kit 现已内置 `brand/heygirl/assets/brand.js`，`apply_brand.sh` 会**整文件覆盖** `js/brand.js`（不要 sed 它）并把引用刷成 `?v=$STAMP`，绕开 CDN 的 immutable 缓存，给引了 brand.js 的页面兜底；④ 前端还有 `Cache-Control: max-age=60`，修完让用户 `Ctrl+F5` 或等 1 分钟 |
+| **root 跑 PHP CLI 污染 runtime 属主**（12-07 sugus/kiss） | 后台登录 500、会员列表整页空白：`runtime/cache/**/*.php` 与 `runtime/media_cache/list_*.json` 被 root 创建后，php-fpm(www-data) 写不进去，日志 `file_put_contents(...): Failed to open stream: Permission denied`，异常被前端渲染成「服务器内部错误」（sugus 是登录，kiss 是列表查询，同一个病） | 服务器上跑 PHP CLI 一律 `sudo -u www-data php …`；跑完 `chown -R www-data:www-data /www/wwwroot/douyin/php/runtime`；体检 `find runtime -not -user www-data`（12-07 四站体检：kiss 7 个、heygirl 27 个、sugus 1 个、kelymi 0）；排障先读 `runtime/admin/log/YYYYMM/DD.log` |
+| **后台「查看」链接漏 `_key` → FloatAuth 静默拦截**（12-07 kiss） | 会员列表能出数据，但点行尾「查看」空白/404：`UserList.php` 里写死 `href="/admin/live.UserList/index?q=58"`，没有 `_key`，被 `FloatAuth` 中间件挡下；同页其它按钮走 `listUrl()` 自动带 key 所以正常 | 后台页内所有站内链接一律用 `$this->listUrl([...])` 生成（它保留 q/tab/sort/dir/page 并附 `_key`）；调试可直接带 key 打开 `https://<域名>/admin/live.UserList/index?q=<id>&_key=<ADMIN_FLOAT_KEY>` 验证，不必登录 |
+| **后台 SPA 入口被浏览器缓存 → 旧分包 404**（12-07 sugus） | nginx 每分钟一条 `open() ".../admin/dist/assets/login-*.js" failed (2: No such file or directory)`，referrer 是旧 `index-*.js`：客户浏览器拿着旧入口页去请求已删除的 hash 分包，登录页白屏/报错 | `location /admin/` 加 `add_header Cache-Control "no-store, must-revalidate" always;`，重发后让客户 Ctrl+F5；换包时资源名带 hash，入口页绝不能长缓存 |
 
 ## 七之二、Telegram 深链登录（2026-11-10 四站上线）
 
