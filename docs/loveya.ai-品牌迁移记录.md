@@ -92,3 +92,29 @@ ls -l /root/site_backup_before_usdt_20261207/
    如果以后要彻底删掉这条分支，记得连带删 `PM_CARD_ICON` 与 `updateFeeNote()` 里的卡分支。
 4. 后台 SPA（`admin/dist`）已确认干净：标题 `Loveya Admin`，logo/favicon/login-logo 都是 loveya 资产，
    0 处 `chinoir`/`kelymi`；登录页 JS 里内联的 `alt:\`Sugus\`` 也已改成 `alt:\`Loveya\``（图片内容早被覆盖）。
+
+## 八、跨站共用代码怎么改才不伤其他站（`window.PAY_COINS_DYNAMIC`）
+
+四个站共用同一份上游前端，任何提交到 `ai-girl-malaysia.com/js/` 的改动都会在下一次
+`sync_clients.py` 时被推到 sugus / heygirl / kiss。所以「只给 loveya 改支付展示」这件事
+不能靠改文件本身，只能靠开关：
+
+```js
+// js/purchasePoints.js、js/subscriptions.js 里的 pmCoinRow()
+if (!window.PAY_COINS_DYNAMIC) {
+    return { title: 'Continue with', sub: 'BTC \u00b7 ETH \u00b7 LTC',
+             icons: PM_COIN_ICON.BTC + PM_COIN_ICON.ETH + PM_COIN_ICON.LTC }
+}
+```
+
+- 开关**由品牌包打开**：`brand/loveya/assets/brand.js` 第二行 `window.PAY_COINS_DYNAMIC = true`，
+  由 `apply_brand_loveya.sh` 拷到 `js/brand.js`；sugus / heygirl / kiss 的 `brand.js` 没有这句。
+- 为什么不是给三站加 `exclude`：`exclude` 只挡服务器推送，`sync_clients.py` 里
+  `git checkout douyin/main -- ai-girl-malaysia.com/` 仍会把新文件写进客户仓库，
+  于是「仓库 = 服务器」这条约束当场破掉，下次同步又会来回打架。开关是唯一不破坏该约束的做法。
+- 为什么不是改动后停在上游不提交：`sync_client()` 第 0 步会拒绝在 `ai-girl-malaysia.com`
+  有未提交改动时同步，一提交就卡死其他站的发布。
+- 已实测两种分支（用仓库里的真实代码跑 node）：开关关闭时输出
+  `Continue with / BTC · ETH · LTC / Bitcoin+Ethereum+Litecoin` 三个图标，与改动前逐字节一致；
+  开关打开且后台只有 USDT-TRC20 时输出 `Pay with / USDT · TRC-20 / Tether USD`。
+- 全部站点都切到「按后台通道渲染」后，删掉这段 legacy 分支和 `PAY_COINS_DYNAMIC` 即可。
