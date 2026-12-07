@@ -200,7 +200,7 @@ final class InviteCashService
     /**
      * 入账（佣金 / 提现退回）
      */
-    public function credit(int $userId, float $amountUsd, string $bizType, int $bizId = 0, string $remark = '', bool $hold = false): float
+    public function credit(int $userId, float $amountUsd, string $bizType, int $bizId = 0, string $remark = '', bool $hold = false, ?int $holdDays = null): float
     {
         $amountUsd = round($amountUsd, 2);
         if ($userId <= 0 || $amountUsd <= 0) {
@@ -234,7 +234,7 @@ final class InviteCashService
                 'updated_at'   => date('Y-m-d H:i:s'),
             ];
             if ($hold) {
-                $days = max(0, (int) WalletService::config('invite_cash_hold_days', '7'));
+                $days = max(0, $holdDays ?? (int) WalletService::config('invite_cash_hold_days', '7'));
                 $due  = date('Y-m-d H:i:s', time() + $days * 86400);
                 // 多笔待生效取最晚到期，避免提前放款
                 $prev = (string) ($row['pending_due_at'] ?? '');
@@ -337,6 +337,9 @@ final class InviteCashService
         if (!in_array($mode, ['token', 'cash'], true)) {
             throw new BusinessException(ResultCode::PARAM_ERROR, 'Invalid reward mode.');
         }
+        if (\app\live\service\InviteService::v2Enabled() && $mode !== 'cash') {
+            throw new BusinessException(ResultCode::PARAM_ERROR, 'Affiliate earnings stay in USD and cannot be converted to tokens.');
+        }
 
         Db::connect('live_mysql')->table('lp_user')->where('id', $userId)
             ->update(['invite_payout_mode' => $mode, 'updated_at' => date('Y-m-d H:i:s')]);
@@ -348,6 +351,9 @@ final class InviteCashService
 
     public function convert(int $userId, float $usd): array
     {
+        if (\app\live\service\InviteService::v2Enabled()) {
+            throw new BusinessException(ResultCode::PARAM_ERROR, 'Affiliate earnings cannot be converted to tokens.');
+        }
         if (!self::enabled()) {
             throw new BusinessException(ResultCode::PARAM_ERROR, 'Cash rewards are not available on this site.');
         }
@@ -585,6 +591,9 @@ final class InviteCashService
      */
     public function applyTokens(int $userId, float $tokens, string $network, string $address): array
     {
+        if (\app\live\service\InviteService::v2Enabled()) {
+            throw new BusinessException(ResultCode::PARAM_ERROR, 'Withdraw the USD balance; tokens are not withdrawable.');
+        }
         $tokens = round($tokens, 2);
         if ($tokens <= 0) {
             throw new BusinessException(ResultCode::PARAM_ERROR, 'Invalid withdrawal amount.');
@@ -627,7 +636,7 @@ final class InviteCashService
 
         return [
             'enabled'      => self::enabled(),
-            'mode'         => $this->mode($userId),
+            'mode'         => \app\live\service\InviteService::v2Enabled() ? 'cash' : $this->mode($userId),
             'balance'      => $acc['balance_usd'],
             'balance_tokens' => $toTokens((float) $acc['balance_usd']),
             'pending'      => $acc['pending_usd'],

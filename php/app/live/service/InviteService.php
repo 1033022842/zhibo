@@ -26,6 +26,12 @@ final class InviteService
     /** 充值佣金流水类型 */
     public const BIZ_RECHARGE_COMMISSION = 'invite_recharge_commission';
 
+    /** 联盟计划：Revenue Share / CPA（CPA 每个被邀请人只结算一次） */
+    public const PLAN_RS  = 'rs';
+    public const PLAN_CPA = 'cpa';
+    public const KIND_RS  = 'rs';
+    public const KIND_CPA = 'cpa';
+
     private const CODE_LEN = 6;
     /** 去掉易混的 l / o / 0 / 1 */
     private const CODE_ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789';
@@ -44,6 +50,85 @@ final class InviteService
     public static function globalRechargeRate(): float
     {
         return max(0.0, min(1.0, (float) WalletService::config('invite_recharge_rate', '0')));
+    }
+
+    /**
+     * 新版联盟计划开关（kiss 首发；其他站点保持旧口径）
+     */
+    public static function v2Enabled(): bool
+    {
+        return WalletService::config('affiliate_v2_enabled', '0') === '1';
+    }
+
+    public static function rsRate(): float
+    {
+        return max(0.0, min(1.0, (float) WalletService::config('affiliate_rs_rate', '0.30')));
+    }
+
+    /**
+     * 当前计划：rs（30% 复购返佣）/ cpa（首单固定佣金）
+     */
+    public function planForUser(int $userId): string
+    {
+        if ($userId <= 0) {
+            return self::PLAN_RS;
+        }
+        try {
+            $plan = (string) Db::connect('live_mysql')->table('lp_user')
+                ->where('id', $userId)->value('affiliate_plan');
+        } catch (\Throwable $e) {
+            return self::PLAN_RS;
+        }
+
+        return $plan === self::PLAN_CPA ? self::PLAN_CPA : self::PLAN_RS;
+    }
+
+    /**
+     * 只影响之后新绑定的好友；已绑定关系保留当时的 plan / rate 快照。
+     */
+    public function setPlan(int $userId, string $plan): array
+    {
+        $plan = strtolower(trim($plan));
+        if (!in_array($plan, [self::PLAN_RS, self::PLAN_CPA], true)) {
+            throw new BusinessException(ResultCode::PARAM_ERROR, 'Invalid commission plan.');
+        }
+
+        Db::connect('live_mysql')->table('lp_user')->where('id', $userId)
+            ->update(['affiliate_plan' => $plan, 'updated_at' => date('Y-m-d H:i:s')]);
+
+        return ['plan' => $plan, 'rs_rate' => round($this->rsRate() * 100, 2)];
+    }
+
+    /**
+     * CPA 首单档位：金额取实付 USD（不含赠送/订阅/人工补币）
+     *
+     * @return array{0:float,1:string} [佣金 USD, 档位说明]
+     */
+    public static function cpaTier(float $payUsd): array
+    {
+        if ($payUsd >= 299.99) {
+            return [200.0, '$299.99+'];
+        }
+        if ($payUsd >= 199.99) {
+            return [110.0, '$199.99–$299.98'];
+        }
+        if ($payUsd >= 99.99) {
+            return [50.0, '$99.99–$199.98'];
+        }
+        if ($payUsd >= 49.99) {
+            return [20.0, '$49.99–$99.98'];
+        }
+
+        return [0.0, 'Under $49.99'];
+    }
+
+    /**
+     * 新版有效比例：先看用户专属比例，再用 30% 全局配置。
+     */
+    public function effectiveRsRate(int $inviterId): float
+    {
+        // v2 统一按站点 30% 执行；旧的 invite_recharge_rate 只服务 flag-off 的旧口径
+        return self::rsRate();
     }
 
     /**
@@ -105,10 +190,17 @@ final class InviteService
                      SUM(reward_tokens) AS total_earned')
             ->find() ?: [];
 
+        $v2 = self::v2Enabled();
+
+        $recordFields = 'ir.registered_at, ir.premium_at, ir.reward_tokens, u.nickname, u.avatar';
+        if ($v2) {
+            $recordFields .= ', ir.affiliate_plan, ir.rs_rate, ir.cpa_amount_usd, ir.cpa_awarded_at';
+        }
+
         $records = $db->table('lp_invite_record')->alias('ir')
             ->leftJoin('lp_user u', 'u.id = ir.invitee_id')
             ->where('ir.inviter_id', $userId)
-            ->field('ir.registered_at, ir.premium_at, ir.reward_tokens, u.nickname, u.avatar')
+            ->field($recordFields)
             ->order('ir.id', 'desc')
             ->limit(20)
             ->select()->toArray();
@@ -122,6 +214,10 @@ final class InviteService
                 'registered_at' => (string) ($record['registered_at'] ?? ''),
                 'premium_at'    => (string) ($record['premium_at'] ?? ''),
                 'reward_tokens' => (float) ($record['reward_tokens'] ?? 0),
+                'plan'          => (string) ($record['affiliate_plan'] ?? self::PLAN_RS),
+                'rs_rate'       => round((float) ($record['rs_rate'] ?? self::rsRate()) * 100, 2),
+                'cpa_amount_usd'=> (float) ($record['cpa_amount_usd'] ?? 0),
+                'cpa_paid'      => !empty($record['cpa_awarded_at']),
             ];
         }
 
@@ -131,10 +227,15 @@ final class InviteService
             ->field("COUNT(*) AS orders, COUNT(DISTINCT invitee_id) AS friends, SUM(tokens) AS tokens, SUM(cash_usd) AS cash_usd, SUM(CASE WHEN asset = 'cash' THEN 1 ELSE 0 END) AS cash_orders")
             ->find() ?: [];
 
+        $commissionFields = 'ic.created_at, ic.pay_usd, ic.rate, ic.tokens, ic.asset, ic.cash_usd, u.nickname, u.avatar';
+        if ($v2) {
+            $commissionFields .= ', ic.kind, ic.hold_days';
+        }
+
         $commissionRows = $db->table('lp_invite_commission')->alias('ic')
             ->leftJoin('lp_user u', 'u.id = ic.invitee_id')
             ->where('ic.inviter_id', $userId)
-            ->field('ic.created_at, ic.pay_usd, ic.rate, ic.tokens, ic.asset, ic.cash_usd, u.nickname, u.avatar')
+            ->field($commissionFields)
             ->order('ic.id', 'desc')
             ->limit(20)
             ->select()->toArray();
@@ -150,13 +251,34 @@ final class InviteService
                 'tokens'     => (float) ($item['tokens'] ?? 0),
                 'asset'      => (string) (($item['asset'] ?? 'token') === 'cash' ? 'cash' : 'token'),
                 'cash_usd'   => (float) ($item['cash_usd'] ?? 0),
+                'kind'       => (string) (($item['kind'] ?? self::KIND_RS) === self::KIND_CPA ? self::KIND_CPA : self::KIND_RS),
+                'hold_days'  => (int) ($item['hold_days'] ?? 0),
                 'created_at' => (string) ($item['created_at'] ?? ''),
             ];
         }
 
+        $tokenBalance = 0.0;
+        try {
+            $tokenBalance = (float) (new WalletService())->balance($userId);
+        } catch (\Throwable $e) {
+            Log::info('[invite] 读取代币余额失败 uid=' . $userId . ' err=' . $e->getMessage());
+        }
+
+        $plan = $v2 ? $this->planForUser($userId) : self::PLAN_RS;
+
         return [
             'code'               => $code,
             'reward_tokens'      => self::rewardTokens(),
+            'affiliate_v2'       => $v2,
+            'plan'               => $plan,
+            'rs_rate'            => round(($v2 ? $this->effectiveRsRate($userId) : $this->rechargeRate($userId)) * 100, 2),
+            'cpa_tiers'          => [
+                ['min' => 0,     'max' => 49.98,  'amount' => 0,   'label' => 'Under $49.99'],
+                ['min' => 49.99, 'max' => 99.98,  'amount' => 20,  'label' => '$49.99–$99.98'],
+                ['min' => 99.99, 'max' => 199.98, 'amount' => 50,  'label' => '$99.99–$199.98'],
+                ['min' => 199.99,'max' => 299.98, 'amount' => 110, 'label' => '$199.99–$299.98'],
+                ['min' => 299.99,'max' => null,   'amount' => 200, 'label' => '$299.99+'],
+            ],
             'invited_count'      => (int) ($row['invited_count'] ?? 0),
             'premium_friends'    => (int) ($row['premium_friends'] ?? 0),
             'total_earned'       => (float) ($row['total_earned'] ?? 0),
@@ -166,12 +288,51 @@ final class InviteService
             'commission_friends' => (int) ($commissionStat['friends'] ?? 0),
             'commission_cash_usd' => (float) ($commissionStat['cash_usd'] ?? 0),
             'commission_cash_orders' => (int) ($commissionStat['cash_orders'] ?? 0),
-            'payout_mode'        => InviteCashService::enabled() ? (new InviteCashService())->mode($userId) : 'token',
+            'token_balance'      => $tokenBalance,
+            'payout_mode'        => $v2 ? 'cash' : (InviteCashService::enabled() ? (new InviteCashService())->mode($userId) : 'token'),
             // 现金账户仅在开关打开（当前 kiss）时才查询，其他站点不建表也不受影响
             'cash'               => InviteCashService::enabled() ? (new InviteCashService())->overview($userId) : ['enabled' => false],
+            'activity'           => $v2 ? $this->activity(10) : [],
             'commissions'        => $commissions,
             'records'            => $items,
         ];
+    }
+
+    /**
+     * 全站最近的真实返佣（只暴露国家码与金额，不暴露用户身份）
+     */
+    private function activity(int $limit = 10): array
+    {
+        try {
+            $rows = Db::connect('live_mysql')->table('lp_invite_commission')->alias('ic')
+                ->leftJoin('lp_user_profile p', 'p.user_id = ic.invitee_id')
+                ->where('ic.asset', 'cash')
+                ->where('ic.cash_usd', '>', 0)
+                ->field('ic.pay_usd, ic.cash_usd, ic.kind, ic.created_at, p.country_code')
+                ->order('ic.id', 'desc')
+                ->limit(max(1, min(20, $limit)))
+                ->select()->toArray();
+        } catch (\Throwable $e) {
+            Log::info('[invite] 读取动态失败: ' . $e->getMessage());
+            return [];
+        }
+
+        $out = [];
+        foreach ($rows as $row) {
+            $cc = strtoupper(trim((string) ($row['country_code'] ?? '')));
+            if (!preg_match('/^[A-Z]{2}$/', $cc)) {
+                $cc = '';
+            }
+            $out[] = [
+                'country'    => $cc,
+                'amount'     => round((float) ($row['cash_usd'] ?? 0), 2),
+                'pay_usd'    => round((float) ($row['pay_usd'] ?? 0), 2),
+                'kind'       => (string) (($row['kind'] ?? self::KIND_RS) === self::KIND_CPA ? self::KIND_CPA : self::KIND_RS),
+                'created_at' => (string) ($row['created_at'] ?? ''),
+            ];
+        }
+
+        return $out;
     }
 
     /**
@@ -217,13 +378,19 @@ final class InviteService
         }
 
         $now = date('Y-m-d H:i:s');
-        $db->table('lp_invite_record')->insert([
+        $data = [
             'inviter_id'    => $inviterId,
             'invitee_id'    => $inviteeId,
             'invite_code'   => $code,
             'registered_at' => $now,
             'created_at'    => $now,
-        ]);
+        ];
+        if (self::v2Enabled()) {
+            // 绑定瞬间锁定计划与比例：之后邀请人切换计划不追溯已绑定好友
+            $data['affiliate_plan'] = $this->planForUser($inviterId);
+            $data['rs_rate']        = $this->effectiveRsRate($inviterId);
+        }
+        $db->table('lp_invite_record')->insert($data);
     }
 
     /**
@@ -294,6 +461,11 @@ final class InviteService
                 ->update(['premium_at' => $now, 'updated_at' => $now]);
         }
 
+        if (self::v2Enabled()) {
+            // v2 只结代币充值：VIP/订阅不参与 RS 或 CPA，避免和计划奖励重复
+            return;
+        }
+
         // 奖励 = 首单金额 × 比例，单边封顶 cap；不再用固定 100 代币
         $rate = max(0.0, min(1.0, (float) WalletService::config('invite_vip_reward_rate', '0.15')));
         $cap  = max(0.0, (float) WalletService::config('invite_vip_reward_cap', '100'));
@@ -357,7 +529,155 @@ final class InviteService
      * 由 RechargeService::settleOrder() 在订单结算时调用；同一订单只发一次（uk_order 兜底），
      * 单价/比例取当时值，后续调整比例不影响已发佣金。
      */
-    public function onRechargePaid(int $inviteeId, int $orderId, string $orderNo, float $payUsd): void
+    /**
+     * 新版联盟计划：Revenue Share 每笔复购 / CPA 首单只结一次。
+     * 计划与比例在绑定时快照，和邀请人之后的切换无关。
+     */
+    private function payV2($db, array $record, int $orderId, string $orderNo, float $payUsd): void
+    {
+        if (!InviteCashService::enabled()) {
+            Log::error('[invite] v2 需要现金账户，但 invite_cash_enabled 未开启 order=' . $orderNo);
+            return;
+        }
+
+        $inviterId = (int) ($record['inviter_id'] ?? 0);
+        $inviteeId = (int) ($record['invitee_id'] ?? 0);
+        if ($inviterId <= 0 || $inviterId === $inviteeId) {
+            return;
+        }
+
+        $plan = (string) ($record['affiliate_plan'] ?? self::PLAN_RS);
+        $plan = $plan === self::PLAN_CPA ? self::PLAN_CPA : self::PLAN_RS;
+        $now  = date('Y-m-d H:i:s');
+
+        if ($plan === self::PLAN_CPA) {
+            if (!empty($record['cpa_awarded_at'])) {
+                return;
+            }
+            [$cashUsd, $tierLabel] = self::cpaTier($payUsd);
+
+            // 先原子占位，重复/并发回调只结一次。
+            // 即使首单低于最低档也要占用 CPA 资格：CPA 只认第一笔已支付充值，不追第二笔。
+            $claimed = $db->table('lp_invite_record')
+                ->where('id', (int) $record['id'])->whereNull('cpa_awarded_at')
+                ->update([
+                    'cpa_awarded_at' => $now,
+                    'cpa_amount_usd' => $cashUsd,
+                    'cpa_order_id'   => $orderId,
+                    'updated_at'     => $now,
+                ]);
+            if ($claimed === 0) {
+                return;
+            }
+
+            if ($cashUsd <= 0) {
+                // 首单未达最低档：资格已消耗，不再补发后续充值
+                return;
+            }
+
+            $holdDays = max(0, (int) WalletService::config('affiliate_cpa_hold_days', '14'));
+            try {
+                $db->table('lp_invite_commission')->insert([
+                    'inviter_id' => $inviterId,
+                    'invitee_id' => $inviteeId,
+                    'order_id'   => $orderId,
+                    'order_no'   => $orderNo,
+                    'pay_usd'    => round($payUsd, 2),
+                    'rate'       => 0,
+                    'asset'      => 'cash',
+                    'tokens'     => 0,
+                    'cash_usd'   => $cashUsd,
+                    'kind'       => self::KIND_CPA,
+                    'hold_days'  => $holdDays,
+                    'created_at' => $now,
+                ]);
+            } catch (\Throwable $e) {
+                // 订单占位失败时释放 CPA 资格，下一笔合格首充仍可结算
+                $db->table('lp_invite_record')->where('id', (int) $record['id'])
+                    ->update(['cpa_awarded_at' => null, 'cpa_amount_usd' => 0, 'cpa_order_id' => 0]);
+                Log::info('[invite] CPA 返佣已存在，跳过 order=' . $orderNo . ' tier=' . $tierLabel . ' err=' . $e->getMessage());
+                return;
+            }
+
+            try {
+                (new InviteCashService())->credit(
+                    $inviterId,
+                    $cashUsd,
+                    InviteCashService::BIZ_COMMISSION,
+                    $orderId,
+                    'CPA 首单佣金 ' . $tierLabel . ' · ' . $orderNo,
+                    true,
+                    $holdDays
+                );
+            } catch (\Throwable $e) {
+                // 现金入账失败：撤销本笔流水与 CPA 占位，允许订单重试，避免“有流水没到账”
+                try {
+                    $db->table('lp_invite_commission')->where('order_id', $orderId)
+                        ->where('inviter_id', $inviterId)->delete();
+                    $db->table('lp_invite_record')->where('id', (int) $record['id'])
+                        ->update(['cpa_awarded_at' => null, 'cpa_amount_usd' => 0, 'cpa_order_id' => 0]);
+                } catch (\Throwable $cleanupError) {
+                    Log::error('[invite] CPA 入账失败且回滚占位失败 order=' . $orderNo . ' err=' . $cleanupError->getMessage());
+                }
+                Log::error('[invite] CPA 现金入账失败 order=' . $orderNo . ' inviter=' . $inviterId . ' err=' . $e->getMessage());
+            }
+            return;
+        }
+
+        $rate = (float) ($record['rs_rate'] ?? 0);
+        if ($rate <= 0) {
+            $rate = $this->effectiveRsRate($inviterId);
+        }
+        $rate = max(0.0, min(1.0, $rate));
+        $cashUsd = round($payUsd * $rate, 2);
+        if ($cashUsd <= 0) {
+            return;
+        }
+
+        $holdDays = max(0, (int) WalletService::config('affiliate_rs_hold_days', '7'));
+        try {
+            $db->table('lp_invite_commission')->insert([
+                'inviter_id' => $inviterId,
+                'invitee_id' => $inviteeId,
+                'order_id'   => $orderId,
+                'order_no'   => $orderNo,
+                'pay_usd'    => round($payUsd, 2),
+                'rate'       => $rate,
+                'asset'      => 'cash',
+                'tokens'     => 0,
+                'cash_usd'   => $cashUsd,
+                'kind'       => self::KIND_RS,
+                'hold_days'  => $holdDays,
+                'created_at' => $now,
+            ]);
+        } catch (\Throwable $e) {
+            Log::info('[invite] 充值返现已存在，跳过 order=' . $orderNo . ' err=' . $e->getMessage());
+            return;
+        }
+
+        try {
+            (new InviteCashService())->credit(
+                $inviterId,
+                $cashUsd,
+                InviteCashService::BIZ_COMMISSION,
+                $orderId,
+                'Revenue Share ' . round($rate * 100, 2) . '% · ' . $orderNo,
+                true,
+                $holdDays
+            );
+        } catch (\Throwable $e) {
+            // 现金入账失败：撤销本笔流水，允许订单重试，避免“有流水没到账”
+            try {
+                $db->table('lp_invite_commission')->where('order_id', $orderId)
+                    ->where('inviter_id', $inviterId)->delete();
+            } catch (\Throwable $cleanupError) {
+                Log::error('[invite] RS 入账失败且回滚流水失败 order=' . $orderNo . ' err=' . $cleanupError->getMessage());
+            }
+            Log::error('[invite] 现金返佣入账失败 order=' . $orderNo . ' inviter=' . $inviterId . ' err=' . $e->getMessage());
+        }
+    }
+
+    public function onRechargePaid(int $inviteeId, int $orderId, string $orderNo, float $payUsd, string $bizType = 'coin'): void
     {
         if ($inviteeId <= 0 || $orderId <= 0 || $payUsd <= 0) {
             return;
@@ -366,6 +686,15 @@ final class InviteService
         $db     = Db::connect('live_mysql');
         $record = $db->table('lp_invite_record')->where('invitee_id', $inviteeId)->find();
         if (!$record) {
+            return;
+        }
+
+        if (self::v2Enabled()) {
+            // 订阅/会员订单不走新版联盟计佣，避免与 VIP 奖励重复
+            if ($bizType !== 'coin') {
+                return;
+            }
+            $this->payV2($db, $record, $orderId, $orderNo, $payUsd);
             return;
         }
 

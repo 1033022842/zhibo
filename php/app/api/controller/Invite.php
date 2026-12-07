@@ -13,7 +13,7 @@ use app\live\service\InviteService;
 final class Invite extends BaseController
 {
     protected array $middleware = [
-        \app\live\middleware\Auth::class => ['only' => ['index', 'saveCode']],
+        \app\live\middleware\Auth::class => ['only' => ['index', 'saveCode', 'plan']],
     ];
 
     private InviteService $service;
@@ -40,5 +40,15 @@ final class Invite extends BaseController
         $slug = (string) $this->request->post('slug', '');
 
         return $this->jsonSuccess($this->service->saveCode($this->getAuthUserId(), $slug), 'Saved');
+    }
+
+    /**
+     * 切换佣金计划：只影响之后新绑定的好友
+     */
+    public function plan()
+    {
+        $plan = (string) $this->request->post('plan', '');
+
+        return $this->jsonSuccess($this->service->setPlan($this->getAuthUserId(), $plan), 'Saved');
     }
 }

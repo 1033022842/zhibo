@@ -314,7 +314,8 @@ final class RechargeService
                 $inviteeId,
                 $orderId,
                 (string) ($order['order_no'] ?? ''),
-                $this->usdBaseOfOrder($order)
+                $this->usdBaseOfOrder($order),
+                (string) ($order['biz_type'] ?? 'coin')
             );
         } catch (\Throwable $e) {
             Log::warning('[invite] 充值佣金发放失败 order=' . (string) ($order['order_no'] ?? '') . ' err=' . $e->getMessage());

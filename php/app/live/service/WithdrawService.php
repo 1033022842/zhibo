@@ -82,6 +82,9 @@ final class WithdrawService
      */
     public function preview(int $userId, float $diamonds): array
     {
+        if (\app\live\service\InviteService::v2Enabled()) {
+            throw new BusinessException(ResultCode::PARAM_ERROR, 'Token withdrawal is closed. Withdraw affiliate earnings in USD from the wallet.');
+        }
         $rate = (float)WalletService::config('diamond_to_usdt_rate', '0.01');
         $feeRate = (float)WalletService::config('withdraw_fee_rate', '0.01');
         $min = (float)WalletService::config('min_withdraw_diamond', '1000');

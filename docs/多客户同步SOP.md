@@ -7,6 +7,13 @@
 
 > **给使用者的 30 秒版本**：功能只改 douyin 仓库 → 提交 → 跑一条同步命令，脚本自动把变更推到客户服务器、打上客户品牌、线上验证、客户仓库跟进提交。**永远不要直接 rsync/手改客户服务器。**
 >
+> ⚠️ **kiss 有站点专属改动（SEO / nginx / 后台放行），同步后必须重放**：
+> `apply_brand.sh` 会把 `ai-girl-malaysia.com/*.html` 从上游中性版重新 sed 出来，kiss 上的
+> title / canonical / noindex / og:image / JSON-LD / FAQ 会被冲掉。已用 `apply_brand_kiss.sh`
+> （= 通用品牌脚本 + `kiss_seo_post.py` 幂等重放）包住，`sync_clients.py --client kiss` 会自动调用它。
+> **详见 [`kisss-改动保护SOP.md`](./kisss-改动保护SOP.md)**；同步后务必跑
+> `python3 /opt/brand-kit/tools/kiss_seo_post.py --check` 复查。
+>
 > 工具：`.zcode/sync_clients.py` ｜ 建立于 2026-10-18（方法提炼自 heygirl 两轮同步实战）
 > 架构方案全文：heygirl 仓库 `docs/多客户品牌隔离与上游同步方案.md`
 > 服务器凭据：**SSH 一律走密钥**（2026-11-23 起四站已禁用密码登录），私钥默认 `~/.ssh/douyin_ops`，可用环境变量 `DOUYIN_SSH_KEY` 覆盖；账号/库名等非敏感信息在 `.zcode/deploy_creds.py` 与 `sync_clients.py` 的 `CLIENTS` 里

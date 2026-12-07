@@ -115,6 +115,9 @@ CLIENTS = {
         "site": "/www/wwwroot/douyin/ai-girl-malaysia.com",
         "brand": "kiss",
         "brand_kit": "/opt/brand-kit",
+        # Kiss 联盟页是客户专版：上游 Inviter.html 仍供其他客户使用，
+        # 此处只覆盖 kiss 的 Inviter.html，主站同步不会冲掉联盟改造。
+        "overrides": "client_overrides/inviter-kiss",
         # 80 端口是 Certbot 的 default_server return 404，必须走域名 https
         "verify_url": "https://kisss.ai/ai/Home.html",
         "verify_expect": "Kiss",

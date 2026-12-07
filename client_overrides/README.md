@@ -32,6 +32,7 @@ git push origin main
 | `image-sugus/` | sugus | `Image.html`、`js/customVideo.js`（`media/gs/` 由服务器按 `media-src/` 清单自拉，不入库也不随同步上传） | 新版图片页（瀑布流卡片视频自动播放 + 生成器式弹窗）+ AI 工作室卡片 |
 | `image-heygirl/` | heygirl | `Image.html`、`js/customVideo.js` | 同上（与 sugus 同客户，功能须保持一致） |
 | `loveya-pay/` | loveya（原 kelymi） | `js/purchasePoints.js`、`js/subscriptions.js`、`taocan_files/usdt-tether.svg` | 支付行按后台真实通道渲染，单通道时显示 `USDT · TRC-20`（loveya 只收 USDT-TRC20）；其余三站继续用上游写死 BTC·ETH·LTC 的版本 |
+| `inviter-kiss/` | kiss | `Inviter.html` | Kiss 联盟计划专版（30% Revenue Share / CPA、USD 佣金与 Tokens 分离、钱包记录）；上游 `Inviter.html` 继续服务其余客户，主站同步不会覆盖此页 |
 
 > **sugus 与 heygirl 是同一个客户**，两份覆盖文件除脚本版本号（`shell-new.js?v=`、
 > `creator-guide.js?v=`）外应保持内容一致。改一处必须同步另一处。
@@ -59,7 +60,7 @@ grep -n overrides .zcode/sync_clients.py
 - **素材目录不进站点**：`media-src/`（清单 `clips-manifest.json` + 抓取脚本 `fetch_media.py`）
   由 `OVERRIDE_SKIP_DIRS` 排除；205MB 的 `media/gs/` 由服务器执行
   `python3 fetch_media.py` 自己从公开 CDN 拉，**不要**放进覆盖目录（否则每次同步都会重传 205MB）
-- 没有配 `overrides` 的客户（chinoir、kiss）继续用上游基线，改这里不会影响它们
+- 没有配 `overrides` 的客户（chinoir）继续用上游基线，改这里不会影响它
 - **AI 工作室卡片（aiShort 通道）只给 sugus + heygirl**：除这两个覆盖页，还需要
   `media/gs/` 素材、`lp_short_preset` 表、`AiShort.php` 控制器、GPU 上对应的
   `custom-short-worker@<站点>` 实例。接入清单见 `docs/多客户同步SOP.md` 第四节。
