@@ -208,6 +208,23 @@ final class UserList extends Backend
             $tableHtml = '';
         }
 
+        // ---- 单条命中时的只读详情卡（「查看」点进来就落到这里） ----
+        $detailHtml = '';
+        if ($loadError === '' && $q !== '' && count($rows) === 1) {
+            $row   = $rows[0];
+            $items = '';
+            foreach (self::tableHead($plan) as $col) {
+                if ($col['key'] === 'op') {
+                    continue;
+                }
+                $items .= '<div class="kv"><div class="k">' . $this->e($col['label']) . '</div>'
+                    . '<div class="v">' . $this->cell($row, (string) $col['key'], $plan) . '</div></div>';
+            }
+            $detailHtml = '<div class="detail"><div class="detail-head">用户详情'
+                . '<span class="detail-id">ID ' . (int) ($row['id'] ?? 0) . ' · 只读</span></div>'
+                . '<div class="kv-grid">' . $items . '</div></div>';
+        }
+
         // ---- 分页 ----
         $prevUrl = $this->e($this->listUrl(['page' => $page > 1 ? $page - 1 : null]));
         $nextUrl = $this->e($this->listUrl(['page' => $page < $pages ? $page + 1 : null]));
@@ -266,6 +283,12 @@ final class UserList extends Backend
     .btn:hover{background:#232c3d}
     .btn.ghost{background:transparent}
     .btn.sm{height:24px;padding:0 9px;font-size:12px}
+    .detail{background:#161a21;border:1px solid #2a3240;border-radius:12px;padding:14px 16px;margin:0 0 14px}
+    .detail-head{font-size:13.5px;font-weight:600;color:#cfd8e8;margin:0 0 10px;display:flex;align-items:baseline;gap:10px}
+    .detail-id{font-size:11px;color:#6f7887;font-weight:400}
+    .kv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 18px}
+    .kv .k{color:#6f7887;font-size:11px;letter-spacing:.04em;margin-bottom:2px}
+    .kv .v{color:#dfe6f2;font-size:12.5px;word-break:break-all}
     .tablewrap{overflow-x:auto}
     table{width:100%;border-collapse:collapse;font-size:12.5px}
     th{color:#6f7887;font-size:11px;letter-spacing:.06em;text-transform:uppercase;text-align:left;font-weight:600;padding:0 10px 7px;white-space:nowrap}
@@ -320,6 +343,7 @@ final class UserList extends Backend
             <button class="btn" type="submit">搜索</button>
             <a class="btn ghost" href="{$resetUrl}">重置</a>
         </form>
+        {$detailHtml}
         {$tableHtml}
         {$pagerHtml}
     </div>
@@ -776,8 +800,10 @@ HTML;
             case 'op':
                 $id = (int) ($row['id'] ?? 0);
 
-                // 详情页还没做，先跳到「按这个 id 过滤」的列表，避免出现 404 链接
-                return '<a class="btn ghost sm" href="/admin/live.UserList/index?q=' . $id . '">查看</a>';
+                // 跳「按这个 id 过滤」的列表当详情用；必须带上 _key，否则会被 FloatAuth 拦掉
+                $href = $this->listUrl(['q' => $id, 'page' => null]);
+
+                return '<a class="btn ghost sm" href="' . $this->e($href) . '">查看</a>';
         }
 
         return '';
