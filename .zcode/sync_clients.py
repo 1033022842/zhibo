@@ -573,6 +573,7 @@ def sync_client(name, cfg, dry, full, init_snapshot=False, include_files=False, 
             brand = cfg["brand"]
             kit = cfg["brand_kit"]
             _, out, err = cli.exec_command(
+                f"sed -i 's/\\r$//' {kit}/tools/apply_brand.sh 2>/dev/null; "
                 f'if [ -f {kit}/tools/apply_brand_{brand}.sh ]; then '
                 f'bash {kit}/tools/apply_brand_{brand}.sh {cfg["site"]} 2>&1 | tail -3; '
                 f'else bash {kit}/tools/apply_brand.sh {brand} {cfg["site"]} {kit} 2>&1 | tail -3; fi',
