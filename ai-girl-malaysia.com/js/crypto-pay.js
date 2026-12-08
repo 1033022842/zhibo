@@ -602,6 +602,27 @@
         return out
     }
 
+    /**
+     * 金额必须分毫不差：链上按到账金额精确匹配订单，
+     * 差一个小数位就认不上单（交易所提币扣手续费就是典型场景）
+     */
+    /* 3.9900 → 3.99，只去尾零，数值不变 */
+    function trimAmt(v) {
+        var t = String(v == null ? '' : v).trim()
+        if (!t || t.indexOf('.') < 0) { return t }
+        t = t.replace(/0+$/, '').replace(/\.$/, '')
+        return t
+    }
+
+    function showExactWarn(auto, amount, unit) {
+        var el = $('cp-exact-warn')
+        if (!el) { return }
+        if (!auto || !amount) { el.hidden = true; return }
+        el.textContent = 'Send ' + trimAmt(amount) + (unit ? ' ' + unit : '') + ' — no more, no less, down to the last decimal. ' +
+            'Exchange withdrawals deduct a network fee, so a short amount cannot be matched to this order and will not be credited automatically.'
+        el.hidden = false
+    }
+
     // ---------- 付款信息 ----------
     function showPayStep(o) {
         if (o.fiat) { showFiatStep(o); return }
@@ -609,7 +630,7 @@
         var unit = unitOf(ch)
         $('cp-step1').hidden = true
         $('cp-step2').hidden = false
-        $('cp-exact').textContent = String(o.pay_amount) + ' ' + unit
+        $('cp-exact').textContent = trimAmt(o.pay_amount) + ' ' + unit
         $('cp-chain').textContent = chainLabel(ch)
         $('cp-address').textContent = o.pay_address || '—'
         $('cp-order').textContent = o.order_no || '—'
@@ -621,8 +642,9 @@
 
         var auto = String(o.confirm_mode || 'auto') === 'auto'
         $('cp-note').textContent = auto
-            ? 'Please send the exact amount — it is how we identify your order. Credited automatically after 1 network confirmation (usually within a minute).'
+            ? 'Please send the exact amount — it is how we identify your order. Credited automatically after 1 network confirmation (usually within a minute). Any difference, down to the last decimal, breaks the match.'
             : 'Please send the exact amount. Your order will be credited after our review (usually within a few minutes).'
+        showExactWarn(auto, String(o.pay_amount || ''), unit)
 
         renderQr(o)
         startCountdown(o.expire_at)
@@ -641,6 +663,8 @@
         $('cp-exact-label').textContent = 'Please pay'
         $('cp-exact').textContent = fiatMoney(f, f.amount)
         $('cp-exact-copy').hidden = true
+        var _warn = $('cp-exact-warn')
+        if (_warn) { _warn.hidden = true }
         // 本币是本单锁定值；CNY 通道汇率=1，不再展示 USD 折算行，避免出现“$”和 1 USD=1 CNY 的误导
         if (String(f.currency || '').toUpperCase() === 'CNY') {
             $('cp-usd-note').hidden = true

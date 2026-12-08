@@ -155,8 +155,8 @@ final class RechargeService
         }
 
         $orderNo = StrHelper::orderNo('RC');
-        // 代币按用户输入的整数基数计算（随机尾数仅作链上匹配标识）
-        $diamondAmount = bcmul((string)floor($amount), (string)$channel->diamond_rate, 2);
+        // 代币按页面同一套报价折算（档位插值 + 入门档首充加赠）
+        $diamondAmount = (string) (int) $this->quoteByAmount($amount, $userId)['tokens'];
 
         $confirmMode = self::effectiveConfirmMode($row);
         $payAmount   = $this->channelPayAmount($row, $amount, $confirmMode, $channelId);

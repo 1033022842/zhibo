@@ -4,7 +4,7 @@
     <link rel="preconnect" href="https://media.sugus.ai" crossorigin>
     <link rel="dns-prefetch" href="https://media.sugus.ai">
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
 	<title>Crypto payment | Sugus.ai</title>
 	<link rel="icon" type="image/png" href="./sugus-favicon-v3.png">
 	<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon-v3.png">
@@ -173,6 +173,10 @@
 		.cp-qr { display: flex; justify-content: center; margin-top: 16px; }
 		.cp-qr svg, .cp-qr img { width: 168px; height: 168px; padding: 8px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E5E7EB; }
 		.cp-note { margin: 14px 0 0; color: #6B7280; font-size: 12px; line-height: 18px; }
+		/* 金额必须分毫不差：链上按到账金额精确匹配，差一个小数位就认不上单 */
+		.cp-warn { margin: 10px 0 0; padding: 9px 11px; border-radius: 10px; background: #FFF7ED;
+			border: 1px solid #FED7AA; color: #9A3412; font-size: 12px; line-height: 17px; font-weight: 600; }
+		.cp-warn b { font-weight: 800; }
 		.cp-state { margin-top: 14px; color: #E65073; font-size: 14px; font-weight: 600; }
 		.cp-state.is-ok { color: #059669; }
 		.cp-meta { margin-top: 6px; color: #9CA3AF; font-size: 12px; }
@@ -279,6 +283,7 @@
 						<b id="cp-exact">—</b>
 						<button type="button" class="cp-copy" data-copy="cp-exact" id="cp-exact-copy">Copy</button>
 					</div>
+					<p class="cp-warn" id="cp-exact-warn" hidden></p>
 					<div class="cp-meta" id="cp-usd-note" hidden></div>
 				</div>
 				<div class="cp-block" id="cp-addr-block">
@@ -331,7 +336,7 @@
 	</div>
 
 	<script src="./plugins/qrcode-generator.js?v=20261002a"></script>
-        <script src="./js/crypto-pay.js?v=20261102phone1"></script>
+        <script src="./js/crypto-pay.js?v=20261208exact1"></script>
 	<script src="./js/creator-guide.js?v=20261127guide4"></script>
 	<script src="./js/tracking.js?v=20261205capi1"></script>
 </body>
