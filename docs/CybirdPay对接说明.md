@@ -78,7 +78,20 @@ ORDER_PREFIX = CYB
 - 回代码：`git revert <本次提交>` → 走 `sync_clients.py --client kelymi` 同步。
 - 已入账订单不受影响（`confirmByGateway` 幂等，重复回调不会重复加代币）。
 
-## 七、已知待确认
+## 七、当前部署状态（2026-12-08 22:50）
+
+- 代码：已随 `sync_clients.py --client kelymi` 推到 `172.81.99.42:/www/wwwroot/douyin/php`
+  （`app/` 下 23 个 php 一并更新，php8.3-fpm 已 reload）；`php/config/cybirdpay.php` 单文件 SFTP 补传，
+  `php -l` 全绿，框架内 `config('cybirdpay.gateway')` 读到 `https://sandbox-api.cybirdpay.com`。
+- `.env`：已在 `php/.env` 追加 `[CYBIRDPAY]` 段，`KEY / SECRET / PLATFORM_PUBLIC_KEY` 留空待填，
+  `NOTIFY_URL=https://loveya.ai/api/v1/recharge/notifyCybirdPay`、`TOKEN_ID=4`、`ORDER_PREFIX=CYB`。
+- 渠道：`lp_recharge_channel` 里 `id=13`（`cybird`，min 3.99）**status=0**，前台不展示；
+  `id=1` 原生 USDT-TRC20 仍开着，用户端目前只看到一条 USDT。
+- 冒烟：`POST /api/v1/recharge/notifyCybirdPay {}` → 400（路由已通、校验生效）；
+  `GET /api/v1/recharge/quote-amount?amount=3.99` 仍是 72 代币 / $3.99。
+- 开启前只差三样：商户 `key`、`应用密钥`、平台 RSA 公钥（正式环境还要换 `GATEWAY`）。
+
+## 八、已知待确认
 
 - 网关对小额（<10 USD）是否另收固定手续费 / 是否有最低提币额 —— 需商务确认后再定是否把
   `min_amount` 从 3.99 往上调。

@@ -54,6 +54,8 @@ sed -i -E \
   -e 's#kelymi<em>\.ai</em>#loveya<em>.AI</em>#g' \
   -e 's#chinoir<em>\.ai</em>#loveya<em>.AI</em>#g' \
   -e 's#chinoir\.life#loveya.ai#g' \
+  -e 's#(assets/brand/)share_card\.png#\1share_card_loveya.png#g' \
+  -e 's#(https:)?//(www\.)?sugus\.ai#https://loveya.ai#g' \
   -e 's#chinoir\.live#loveya.ai#g' \
   -e 's#chinoir\.chat#loveya.ai#g' \
   -e 's#chinoir\.me#loveya.ai#g' \
