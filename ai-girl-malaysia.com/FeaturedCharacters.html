@@ -936,6 +936,20 @@
 				}
 				return u
 			}
+			// 角色封面缩略图：Bunny Optimizer 按宽度转 WebP；去掉 v 参数，避免优化器回源原图
+			function fixImage(u, w) {
+				if (!u) return u
+				var s = String(u)
+				if (/^\/(sec|pub)\//.test(s)) s = 'https://media.kisss.ai' + s
+				if (!/^https?:\/\/(?:media\.kisss\.ai|kisss-media\.b-cdn\.net)(\/|$)/i.test(s)) return fixUrl(u)
+				try {
+					var x = new URL(s)
+					x.searchParams.delete('v')
+					x.searchParams.set('width', String(w || 360))
+					x.searchParams.set('format', 'webp')
+					return x.toString()
+				} catch (e) { return fixUrl(u) }
+			}
 
 			/* 新版 48 个首页角色（id 88..135）一律用自身 canonical 键进 Chat。
 			   它们的 link_url 指向内容数字键，其中一部分正好与另一个真实首页角色同号
@@ -962,7 +976,7 @@
 			function cardHtml(c, cls, isNew) {
 				cls = cls ? ' ' + cls : ''
 				var cover = c.cover_url
-					? '<img class="cover" src="' + esc(fixUrl(c.cover_url)) + '" alt="' + esc(c.name) + '" loading="lazy" onerror="this.style.display=\'none\'">'
+					? '<img class="cover" src="' + esc(fixImage(c.cover_url,360)) + '" alt="' + esc(c.name) + '" loading="lazy" onerror="this.style.display=\'none\'">'
 					: ''
 				// 悬停预览视频：只写 data-src，桌面端鼠标进入时才真正下载
 				// 动态图（loop_url）：同样只写 data-src，hover/focus 时才挂 src，首屏不被视频拖慢
@@ -970,7 +984,7 @@
 					? '<video class="c-card-loop" muted playsinline preload="none" data-src="' + esc(c.loop_url) + '"></video>'
 					: ''
 				var prev = c.preview_url
-					? '<video class="c-card-prev" muted loop playsinline preload="none" aria-hidden="true" poster="' + esc(fixUrl(c.cover_url || '')) + '" data-src="' + esc(fixUrl(c.preview_url)) + '"></video>'
+					? '<video class="c-card-prev" muted loop playsinline preload="none" aria-hidden="true" poster="' + esc(fixImage(c.cover_url || '',360)) + '" data-src="' + esc(fixUrl(c.preview_url)) + '"></video>'
 					: ''
 				var badge = isNew ? '<span class="c-card-badge">NEW</span>' : ''
 				var tags = Array.isArray(c.tags) ? c.tags : []

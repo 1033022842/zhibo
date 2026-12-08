@@ -1046,6 +1046,20 @@
 				}
 				return u
 			}
+			// 角色封面缩略图：Bunny Optimizer 按宽度转 WebP；去掉 v 参数，避免优化器回源原图
+			function fixImage(u, w) {
+				if (!u) return u
+				var s = String(u)
+				if (/^\/(sec|pub)\//.test(s)) s = 'https://media.kisss.ai' + s
+				if (!/^https?:\/\/(?:media\.kisss\.ai|kisss-media\.b-cdn\.net)(\/|$)/i.test(s)) return fixUrl(u)
+				try {
+					var x = new URL(s)
+					x.searchParams.delete('v')
+					x.searchParams.set('width', String(w || 360))
+					x.searchParams.set('format', 'webp')
+					return x.toString()
+				} catch (e) { return fixUrl(u) }
+			}
 
 			/* 新版 48 个首页角色（id 88..135）一律用自身 canonical 键进 Chat。
 			   它们的 link_url 指向内容数字键，其中一部分正好与另一个真实首页角色同号
@@ -1072,7 +1086,7 @@
 			function slideHtml(b, i) {
 				if (!b.cover_url) return ''
 				var cls = 'c-hero-slide' + (i === 0 ? ' active' : '')
-				var img = '<img class="c-hero-bg" src="' + esc(fixUrl(b.cover_url)) + '" alt="" onerror="this.style.display=\'none\'">'
+				var img = '<img class="c-hero-bg" src="' + esc(fixImage(b.cover_url,1280)) + '" alt="" onerror="this.style.display=\'none\'">'
 				var link = String(b.link_url || '')
 				// 有链接：整张图可点击跳转；没链接：只展示图片
 				return link
@@ -1329,7 +1343,7 @@
 			function cardHtml(c, cls, isNew) {
 				cls = cls ? ' ' + cls : ''
 				var cover = c.cover_url
-					? '<img class="cover" src="' + esc(fixUrl(c.cover_url)) + '" alt="' + esc(c.name) + '" loading="lazy" onerror="this.style.display=\'none\'">'
+					? '<img class="cover" src="' + esc(fixImage(c.cover_url,360)) + '" alt="' + esc(c.name) + '" loading="lazy" onerror="this.style.display=\'none\'">'
 					: ''
 				// 悬停预览视频：只写 data-src，桌面端鼠标进入时才真正下载
 				// 动态图（loop_url）：同样只写 data-src，hover/focus 时才挂 src，首屏不被视频拖慢
@@ -1337,7 +1351,7 @@
 					? '<video class="c-card-loop" muted playsinline preload="none" data-src="' + esc(c.loop_url) + '"></video>'
 					: ''
 				var prev = c.preview_url
-					? '<video class="c-card-prev" muted loop playsinline preload="none" aria-hidden="true" poster="' + esc(fixUrl(c.cover_url || '')) + '" data-src="' + esc(fixUrl(c.preview_url)) + '"></video>'
+					? '<video class="c-card-prev" muted loop playsinline preload="none" aria-hidden="true" poster="' + esc(fixImage(c.cover_url || '',360)) + '" data-src="' + esc(fixUrl(c.preview_url)) + '"></video>'
 					: ''
 				var badge = isNew ? '<span class="c-card-badge">NEW</span>' : ''
 				var tags = Array.isArray(c.tags) ? c.tags : []
@@ -1643,7 +1657,7 @@
 					// 新版角色用自己的 canonical id；旧角色仍沿用 link_url 里的 chat id
 					id: chatEntryIdFor(c),
 					title: c.name || '',
-					image: fixUrl(c.cover_url) || '',
+					image: fixImage(c.cover_url,96) || '',
 					description: c.description || c.tagline || '',
 					time: hh + ':' + mm,
 					price: c.age || '',
@@ -1695,7 +1709,7 @@
 			var shortsById = {}
 			function shortCardHtml(s) {
 				var poster = s.poster
-					? '<img class="cover" src="' + esc(fixUrl(s.poster)) + '" alt="' + esc(s.title) + '" loading="lazy" onerror="this.style.display=\'none\'">'
+					? '<img class="cover" src="' + esc(fixImage(s.poster,640)) + '" alt="' + esc(s.title) + '" loading="lazy" onerror="this.style.display=\'none\'">'
 					: ''
 				var tops = []
 				if (s.new_episodes) tops.push('<span class="c-s-new">NEW</span>')
@@ -1860,12 +1874,12 @@
 				var hasVideo = vc > 0, hasImage = ic > 0
 				var isNew = String(item.badge || '').toLowerCase() === 'new'
 				var cover = item.poster
-					? '<img class="' + (unlocked ? 'pc-clear' : '') + '" src="' + esc(fixUrl(item.poster)) + '" alt="" loading="lazy">'
+					? '<img class="' + (unlocked ? 'pc-clear' : '') + '" src="' + esc(fixImage(item.poster,360)) + '" alt="" loading="lazy">'
 					: ''
 				// 头像：优先后台配的角色头像，为空时兜底用封面图
 				var avatarSrc = item.avatar || item.poster
 				var avatar = avatarSrc
-					? '<img class="pc-avatar" src="' + esc(fixUrl(avatarSrc)) + '" alt="' + esc(item.creator) + '">'
+					? '<img class="pc-avatar" src="' + esc(fixImage(avatarSrc,96)) + '" alt="' + esc(item.creator) + '">'
 					: ''
 				var center = (hasVideo || hasImage)
 					? '<div class="pc-center">' +
@@ -2073,7 +2087,7 @@
 			}
 			function ownedShortCardHtml(s) {
 				var poster = s.poster
-					? '<img class="cover" src="' + esc(fixUrl(s.poster)) + '" alt="' + esc(s.title) + '" loading="lazy" onerror="this.style.display=\'none\'">'
+					? '<img class="cover" src="' + esc(fixImage(s.poster,640)) + '" alt="' + esc(s.title) + '" loading="lazy" onerror="this.style.display=\'none\'">'
 					: ''
 				var playSvg = '<svg viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg>'
 				var n = parseInt(s.owned_episodes, 10) || 0
