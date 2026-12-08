@@ -396,8 +396,8 @@
 				.c-hero-wrap{margin-top:0}
 			}
 			@media (max-width:768px){
-				/* Banner 原图 1600×671。按原比例缩放，避免 200px 固定高度把左右两侧文字裁掉 */
-				.c-hero{height:auto;aspect-ratio:1600/671;max-height:280px}
+				/* Banner 按原图比例缩放，避免 200px 固定高度把左右两侧文字裁掉 */
+				.c-hero{height:auto;aspect-ratio:var(--hero-ratio,1600/671);max-height:280px}
 				.c-hero::after{height:45%;background:linear-gradient(to top,rgba(13,10,15,.9) 0%,rgba(13,10,15,.45) 45%,rgba(13,10,15,0) 100%)}
 				.c-hero-nav{display:none}
 				.c-hero-dots{bottom:14px}
@@ -1055,6 +1055,11 @@
 				try {
 					var x = new URL(s)
 					x.searchParams.delete('v')
+					if (w === 0) {
+						x.searchParams.delete('width')
+						x.searchParams.delete('format')
+						return x.toString()
+					}
 					x.searchParams.set('width', String(w || 360))
 					x.searchParams.set('format', 'webp')
 					return x.toString()
@@ -1086,7 +1091,7 @@
 			function slideHtml(b, i) {
 				if (!b.cover_url) return ''
 				var cls = 'c-hero-slide' + (i === 0 ? ' active' : '')
-				var img = '<img class="c-hero-bg" src="' + esc(fixImage(b.cover_url,1600)) + '" alt="" onerror="this.style.display=\'none\'">'
+				var img = '<img class="c-hero-bg" src="' + esc(fixImage(b.cover_url,0)) + '" alt="" onerror="this.style.display=\'none\'">'
 				var link = String(b.link_url || '')
 				// 有链接：整张图可点击跳转；没链接：只展示图片
 				return link
@@ -1108,6 +1113,14 @@
 				}
 				if (!slides.length) { dots.innerHTML = ''; return }
 				wrap.innerHTML = slides.map(slideHtml).join('')
+				var heroBox = document.querySelector('.c-hero')
+				var heroImg = wrap.querySelector('.c-hero-bg')
+				if (heroBox && heroImg) {
+					var setHeroRatio = function() {
+						if (heroImg.naturalWidth && heroImg.naturalHeight) heroBox.style.setProperty('--hero-ratio', heroImg.naturalWidth + '/' + heroImg.naturalHeight)
+					}
+					if (heroImg.complete) setHeroRatio(); else heroImg.addEventListener('load', setHeroRatio, {once:true})
+				}
 				dots.innerHTML = slides.map(function(_, i){
 					return '<button class="c-hero-dot' + (i === 0 ? ' active' : '') + '" type="button" aria-label="Slide ' + (i + 1) + '" onclick="heroGo(' + i + ')"><i></i></button>'
 				}).join('')
@@ -1120,7 +1133,17 @@
 				var ds = document.querySelectorAll('#heroDots .c-hero-dot')
 				for (var k = 0; k < els.length; k++) els[k].classList.remove('active')
 				for (var j = 0; j < ds.length; j++) ds[j].classList.remove('active')
-				if (els[i]) els[i].classList.add('active')
+				if (els[i]) {
+					els[i].classList.add('active')
+					var hi = els[i].querySelector('.c-hero-bg')
+					var hb = document.querySelector('.c-hero')
+					if (hi && hb) {
+						var applyRatio = function() {
+							if (hi.naturalWidth && hi.naturalHeight) hb.style.setProperty('--hero-ratio', hi.naturalWidth + '/' + hi.naturalHeight)
+						}
+						if (hi.complete) applyRatio(); else hi.addEventListener('load', applyRatio, {once:true})
+					}
+				}
 				if (ds[i]) ds[i].classList.add('active')
 				cur = i
 			}
