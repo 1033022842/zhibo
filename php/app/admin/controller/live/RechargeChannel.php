@@ -217,8 +217,10 @@ final class RechargeChannel extends Backend
                     throw new \InvalidArgumentException('币种类型不在支持列表内');
                 }
                 // 链上收款渠道：启用时必须填收款地址，否则前端拿不到地址会直接不展示该渠道
+                // 网关代收（CybirdPay）例外：地址由网关按订单分配，渠道表里本来就没有固定地址
+                $isGateway = !empty(RechargeService::specOf($data)['gateway']);
                 $addr = trim((string) $data['address']);
-                if ((int) $data['status'] === 1 && $addr === '') {
+                if ((int) $data['status'] === 1 && $addr === '' && !$isGateway) {
                     throw new \InvalidArgumentException('链上渠道启用前必须填写收款地址，否则前端不会展示');
                 }
                 if ($addr !== '') {
@@ -292,6 +294,8 @@ final class RechargeChannel extends Backend
             '稳定币（1:1 美元）' => ['usdt_trc20','usdt_erc20','usdt_bep20','usdt_polygon','usdt_sol','usdc_erc20','usdc_sol','dai_erc20','tusd_erc20'],
             '主流币（按汇率折算）' => ['btc','ltc','bch','doge'],
             '公链原生币（按汇率折算）' => ['eth','trx','bnb','sol','ton','xrp'],
+            // 网关代收：地址由网关按订单分配，到账靠网关回调（无需扫链、无需填地址）
+            '网关代收（地址按单分配）' => ['cybird'],
         ];
         $typeOptions = '';
         foreach ($typeGroups as $groupName => $types) {
@@ -299,7 +303,9 @@ final class RechargeChannel extends Backend
             foreach ($types as $t) {
                 $spec = RechargeService::COINS[$t];
                 $sel  = ((string) $r['type'] === $t) ? ' selected' : '';
-                $suffix = $spec['scan'] ? '（支持自动扫链）' : '';
+                $suffix = !empty($spec['gateway'])
+                    ? '（网关回调到账）'
+                    : ($spec['scan'] ? '（支持自动扫链）' : '');
                 $typeOptions .= '<option value="' . $t . '"' . $sel . '>' . htmlspecialchars($spec['label'], ENT_QUOTES) . $suffix . '</option>';
             }
             $typeOptions .= '</optgroup>';

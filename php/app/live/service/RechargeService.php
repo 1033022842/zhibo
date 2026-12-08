@@ -34,6 +34,9 @@ final class RechargeService
         'usdc_sol'      => ['label' => 'USDC · Solana',           'unit' => 'USDC', 'decimals' => 2, 'pegged' => true,  'chain' => 'Solana',          'scan' => false],
         'dai_erc20'     => ['label' => 'DAI · Ethereum (ERC-20)', 'unit' => 'DAI',  'decimals' => 2, 'pegged' => true,  'chain' => 'Ethereum (ERC-20)', 'scan' => true],
         'tusd_erc20'    => ['label' => 'TUSD · Ethereum (ERC-20)', 'unit' => 'TUSD', 'decimals' => 2, 'pegged' => true, 'chain' => 'Ethereum (ERC-20)', 'scan' => true],
+        // 网关代收（CybirdPay 快速模式）：地址由网关按订单分配，到账靠网关回调，
+        // 我方不扫链，所以 scan=false；gateway=true 让确认方式与下单流程走网关分支
+        'cybird'        => ['label' => 'USDT · TRON (TRC-20) · CybirdPay', 'unit' => 'USDT', 'decimals' => 2, 'pegged' => true, 'chain' => 'TRON (TRC-20)', 'scan' => false, 'gateway' => true],
         // 主流币（按后台汇率折算）
         'btc'           => ['label' => 'BTC · Bitcoin',           'unit' => 'BTC',  'decimals' => 8, 'pegged' => false, 'chain' => 'Bitcoin',         'scan' => true],
         'ltc'           => ['label' => 'LTC · Litecoin',          'unit' => 'LTC',  'decimals' => 8, 'pegged' => false, 'chain' => 'Litecoin',        'scan' => false],
@@ -122,7 +125,12 @@ final class RechargeService
     {
         $channel = self::toRow($channel);
         $mode = (string) ($channel['confirm_mode'] ?? 'auto');
-        if ($mode === 'auto' && !self::specOf($channel)['scan']) {
+        $spec = self::specOf($channel);
+        // 网关代收（CybirdPay）由网关回调确认，不依赖我方扫链
+        if (!empty($spec['gateway'])) {
+            return $mode === 'manual' ? 'manual' : 'auto';
+        }
+        if ($mode === 'auto' && !$spec['scan']) {
             return 'manual';
         }
         return $mode === 'manual' ? 'manual' : 'auto';
@@ -159,15 +167,31 @@ final class RechargeService
         $diamondAmount = (string) (int) $this->quoteByAmount($amount, $userId)['tokens'];
 
         $confirmMode = self::effectiveConfirmMode($row);
-        $payAmount   = $this->channelPayAmount($row, $amount, $confirmMode, $channelId);
+        $spec        = self::specOf($row);
+        $isGateway   = !empty($spec['gateway']);
+        // 网关代收：下单数量就是网关收款数量，不做唯一尾数
+        // （地址已按订单独立分配，尾数反而让网关对账与用户实付对不上）
+        $payAmount   = $isGateway
+            ? number_format($amount, (int) $spec['decimals'], '.', '')
+            : $this->channelPayAmount($row, $amount, $confirmMode, $channelId);
         $expireAt    = date('Y-m-d H:i:s', time() + ($confirmMode === 'auto' ? 7200 : 86400));
+
+        if ($isGateway) {
+            $chainType = 'TRC20';
+        } elseif ((string) $channel->type === 'eth') {
+            $chainType = 'ETH';
+        } elseif ((string) $channel->type === 'usdt_trc20') {
+            $chainType = 'TRC20';
+        } else {
+            $chainType = strtoupper((string) $channel->type);
+        }
 
         $order = [
             'order_no'       => $orderNo,
             'user_id'        => $userId,
             'pay_channel'    => $channel->type,
             'channel_id'     => $channelId,
-            'chain_type'     => (string) $channel->type === 'eth' ? 'ETH' : ((string) $channel->type === 'usdt_trc20' ? 'TRC20' : strtoupper((string) $channel->type)),
+            'chain_type'     => $chainType,
             'pay_amount'     => $payAmount,
             'diamond_amount' => $diamondAmount,
             'proof_image'    => $proofImage,
@@ -177,9 +201,22 @@ final class RechargeService
             'updated_at'     => date('Y-m-d H:i:s'),
         ];
 
+        $payAddress = '';
+        if ($isGateway) {
+            // 先向网关下单拿专属收款地址，失败就不落库（避免用户看到一个收不到钱的地址）
+            $deposit    = (new CybirdPayService())->createDeposit($orderNo, $userId, $payAmount);
+            $payAddress = $deposit['address'];
+            // 订单表没有地址列：地址写 pay_url（addr:<地址>），网关订单号写 system_ref 供对账
+            $order['pay_url']    = 'addr:' . $payAddress;
+            $order['system_ref'] = $deposit['order_no'];
+        }
+
         Db::connect('live_mysql')->table('lp_recharge_order')->insert($order);
 
-        return array_merge($order, ['channel' => $channel->toArray()]);
+        return array_merge($order, [
+            'channel'     => $channel->toArray(),
+            'pay_address' => $payAddress,
+        ]);
     }
 
     /**

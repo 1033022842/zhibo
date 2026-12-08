@@ -694,6 +694,100 @@ final class Recharge extends BaseController
     }
 
     /**
+     * CybirdPay（MatrixPay 快速模式）充值到账通知（免登录，RSA 验签）
+     *
+     * 回调字段：amount / chainid / confirm / createdtime / from / hash / safecode(空) /
+     *           sign / status(1=完成) / timestamp / to(收款地址) / tokenaddress / tokenid /
+     *           type(1=充值) / openid(我方 userId) / totalvalue
+     *
+     * 快速模式每个订单一个收款地址，所以用 to 反查订单（pay_url 里存的 addr:<地址>）；
+     * 处理成功必须回 {"code":0,"message":"success",...} 才停重推，其它都返回 500 让网关重试。
+     */
+    public function notifyCybirdPay()
+    {
+        $gw   = new \app\live\service\CybirdPayService();
+        $raw  = (string) $this->request->getContent();
+        $post = json_decode($raw, true);
+        if (!is_array($post)) {
+            $post = (array) $this->request->post();
+        }
+
+        try {
+            $params = $gw->verifyCallback($post);
+        } catch (\Throwable $e) {
+            \think\facade\Log::error('[recharge:notifyCybirdPay] 验签失败：' . $e->getMessage() . ' raw=' . mb_substr($raw, 0, 2000));
+            return json(['code' => 400, 'message' => 'invalid sign', 'data' => null, 'error' => null], 400);
+        }
+
+        $type   = (string) ($params['type'] ?? '');
+        $status = (string) ($params['status'] ?? '');
+        $to     = (string) ($params['to'] ?? '');
+        $hash   = (string) ($params['hash'] ?? '');
+        $amount = (string) ($params['amount'] ?? '');
+
+        \think\facade\Log::info(sprintf(
+            '[recharge:notifyCybirdPay] type=%s status=%s to=%s amount=%s hash=%s',
+            $type,
+            $status,
+            $to,
+            $amount,
+            $hash
+        ));
+
+        $ack = static fn() => json(['code' => 0, 'message' => 'success', 'data' => null, 'error' => null]);
+
+        // 只处理「用户充值 + 交易完成」，其它状态直接确认，避免网关无谓重推
+        if ($type !== '' && $type !== '1') {
+            return $ack();
+        }
+        if ($status !== '1') {
+            return $ack();
+        }
+
+        $db    = \think\facade\Db::connect('live_mysql');
+        $order = $db->table('lp_recharge_order')
+            ->where('pay_channel', 'cybird')
+            ->where('pay_url', 'addr:' . $to)
+            ->where('status', 0)
+            ->order('id', 'desc')
+            ->find();
+
+        if (!$order) {
+            // 地址匹配不上（可能订单已入账/已过期）：用户维度 + 金额兜底，仍找不到就记日志
+            $uid = (int) ($params['openid'] ?? 0);
+            if ($uid > 0) {
+                $order = $db->table('lp_recharge_order')
+                    ->where('pay_channel', 'cybird')
+                    ->where('user_id', $uid)
+                    ->where('status', 0)
+                    ->where('pay_amount', $amount)
+                    ->order('id', 'asc')
+                    ->find();
+            }
+        }
+
+        if (!$order) {
+            \think\facade\Log::warning('[recharge:notifyCybirdPay] 到账通知找不到待支付订单 to=' . $to . ' amount=' . $amount . ' hash=' . $hash);
+            return $ack();
+        }
+
+        try {
+            // confirmByGateway 幂等：重复回调不会重复加代币/开会员
+            $this->service->confirmByGateway(
+                (string) $order['order_no'],
+                (string) ($order['system_ref'] ?? ''),
+                $hash,
+                'CybirdPay'
+            );
+        } catch (\Throwable $e) {
+            \think\facade\Log::error('[recharge:notifyCybirdPay] 入账失败：' . $e->getMessage() . ' order=' . $order['order_no']);
+            return json(['code' => 500, 'message' => 'settle failed', 'data' => null, 'error' => $e->getMessage()], 500);
+        }
+
+        return $ack();
+    }
+
+    /**
      * AIPowerPay 异步通知（免登录，需验签）
      *
      * 回调 JSON：type=order.payment.success / order.payment.fail / order.refund，
