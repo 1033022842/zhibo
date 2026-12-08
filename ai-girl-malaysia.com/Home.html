@@ -396,9 +396,9 @@
 				.c-hero-wrap{margin-top:0}
 			}
 			@media (max-width:768px){
-				.c-hero{height:200px}
-				/* 手机端轮播只有 200px 高，原来的 240px 遮罩会把整张图压暗到看不清，这里收短放淡 */
-				.c-hero::after{height:120px;background:linear-gradient(to top,rgba(13,10,15,.9) 0%,rgba(13,10,15,.45) 45%,rgba(13,10,15,0) 100%)}
+				/* Banner 原图 1600×671。按原比例缩放，避免 200px 固定高度把左右两侧文字裁掉 */
+				.c-hero{height:auto;aspect-ratio:1600/671;max-height:280px}
+				.c-hero::after{height:45%;background:linear-gradient(to top,rgba(13,10,15,.9) 0%,rgba(13,10,15,.45) 45%,rgba(13,10,15,0) 100%)}
 				.c-hero-nav{display:none}
 				.c-hero-dots{bottom:14px}
 				.c-sec-head{padding:0 16px}
@@ -1086,7 +1086,7 @@
 			function slideHtml(b, i) {
 				if (!b.cover_url) return ''
 				var cls = 'c-hero-slide' + (i === 0 ? ' active' : '')
-				var img = '<img class="c-hero-bg" src="' + esc(fixImage(b.cover_url,1280)) + '" alt="" onerror="this.style.display=\'none\'">'
+				var img = '<img class="c-hero-bg" src="' + esc(fixImage(b.cover_url,1600)) + '" alt="" onerror="this.style.display=\'none\'">'
 				var link = String(b.link_url || '')
 				// 有链接：整张图可点击跳转；没链接：只展示图片
 				return link
