@@ -17,6 +17,16 @@ BRAND="$ROOT/brand/$CLIENT"
 [ -d "$BRAND" ] || { echo "!! 未知客户 $CLIENT（$BRAND 不存在）"; exit 1; }
 
 cd "$SITE"
+
+# ── 防线：本站已进入 loveya/chinoir 世代时，禁止再跑 kelymi 规则 ──
+# 2026-12-10 事故：loveya 打标后有人重跑 kelymi 品牌，整站（含 favicon）被改回 Kelymi。
+if grep -qsE 'Loveya<em>|loveya-favicon|Loveya\.AI|Chinoir<em>|chinoir-favicon' \
+     js/brand.js Home.html settings.html 2>/dev/null; then
+  echo "!! $SITE 已是 loveya/chinoir 品牌，再跑 kelymi 规则会把品牌改回去 —— 中止。"
+  echo "   本站重打标请用: apply_brand_loveya.sh <site_dir> [repo_root]"
+  exit 1
+fi
+
 mapfile -t FILES < <(ls *.html js/*.js 2>/dev/null | grep -vE '^(privacy|terms)\.html$')
 [ ${#FILES[@]} -gt 0 ] || { echo "!! 站点目录没有可处理文件: $SITE"; exit 1; }
 

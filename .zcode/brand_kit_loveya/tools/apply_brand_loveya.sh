@@ -46,6 +46,8 @@ sed -i -E \
   -e 's/sugus\.ai-[0-9a-f]{16,}/__SUGUS_SVG__/g' \
   -e 's/apple-touch-icon-(chinoir-v1|kelymi-v4)\.png/apple-touch-icon-loveya-v2.png/g' \
   -e 's/(chinoir-favicon-v1|kelymi-favicon-v4)\.png/loveya-favicon-v2.png/g' \
+  -e "s#(loveya-favicon-v2\.png)(\?v=[0-9]*)?#\1?v=$STAMP#g" \
+  -e "s#(apple-touch-icon-loveya-v2\.png)(\?v=[0-9]*)?#\1?v=$STAMP#g" \
   -e 's/chinoir-wordmark@2x\.png/loveya-wordmark@2x.png/g' \
   -e 's/chinoir-wordmark\.png/loveya-wordmark.png/g' \
   -e 's/chinoir-logo\.png/loveya-logo.png/g' \
@@ -216,3 +218,13 @@ echo "== [$CLIENT] 完成。抽查: =="
 grep -oE '<title>[^<]{0,60}' Home.html | head -1 || true
 grep -oE 'class="logo">[a-zA-Z]+<em>[a-zA-Z.]+' Home.html | head -1 || true
 grep -oE 'og:image" content="[^"]+' Home.html | head -1 || true
+grep -oE 'rel="icon"[^>]*' Home.html | head -1 || true
+
+# ── 5) 收尾自检：任何页面残留上一代品牌图标就报错（防止「改完又被改回去」无人发现）──
+stale=$(grep -lE 'kelymi-favicon|chinoir-favicon|apple-touch-icon-(kelymi|chinoir)' *.html 2>/dev/null || true)
+if [ -n "$stale" ]; then
+  echo "!! 自检失败：以下页面仍引用旧品牌图标："
+  echo "$stale" | sed 's/^/   /'
+  exit 1
+fi
+echo "== 自检：旧品牌图标引用 0 处 =="
