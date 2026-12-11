@@ -427,6 +427,10 @@
   var fbReady = false
   var ttReady = false
   var xReady = false
+  var xLoaded = false
+  var xInited = {}
+  var xPending = []
+  var xSent = {}
   var gtagReady = false
 
   function addScript(src, async) {
@@ -484,10 +488,41 @@
         u = t.createElement(n),
         u.async = !0,
         u.src = 'https://static.ads-twitter.com/uwt.js',
+        u.onload = function () {
+          xLoaded = true
+          for (var k in xInited) {
+            if (xInited.hasOwnProperty(k)) {
+              try { window.twq('config', k) } catch (err) {}
+            }
+          }
+          flushX()
+        },
         a = t.getElementsByTagName(n)[0],
         a.parentNode.insertBefore(u, a))
     })(window, document, 'script')
     xReady = true
+  }
+
+  /**
+   * X 事件入队：uwt.js 没加载完先缓存，加载完统一补发。
+   * 同一个 event_id 只发一次，避免重复 config 造成双发。
+   */
+  function queueX(evt, payload, eid) {
+    var k = eid ? (evt + '|' + eid) : (evt + '|' + JSON.stringify(payload || {}))
+    if (xSent[k]) return
+    xSent[k] = 1
+    if (xLoaded && window.twq) {
+      try { window.twq('track', evt, payload, eid ? { event_id: eid } : undefined) } catch (e) {}
+      return
+    }
+    xPending.push([evt, payload, eid])
+  }
+
+  function flushX() {
+    while (xPending.length) {
+      var it = xPending.shift()
+      try { window.twq('track', it[0], it[1], it[2] ? { event_id: it[2] } : undefined) } catch (e) {}
+    }
   }
 
   function ensureTt() {
@@ -629,7 +664,8 @@
           }
         } else if (platform === 'x' && pixel) {
           ensureX()
-          window.twq('config', pixel)
+          // 等 uwt.js 加载完成再 config，重复 config 会让同一事件发两遍
+          xInited[pixel] = 1
         }
         if (code) injectCode(code)
       } catch (e) { /* 该条像素失败，继续处理下一条 */ }
@@ -696,7 +732,7 @@
         if (t.platform === 'facebook' && window.fbq) window.fbq('track', evt, payload, eid ? fbOpt : undefined)
         else if (t.platform === 'tiktok' && window.ttq) window.ttq.track(evt, payload, eid ? ttOpt : undefined)
         else if (t.platform === 'google' && window.gtag) window.gtag('event', evt, payload)
-        else if (t.platform === 'x' && window.twq) window.twq('track', evt, payload)
+        else if (t.platform === 'x') queueX(evt, payload, eid)
       } catch (e) {}
     }
   }
