@@ -35,7 +35,7 @@ final class PromoService
         'facebook'  => 'Facebook / Meta',
         'instagram' => 'Instagram（无内置像素，仅归因）',
         'tiktok'    => 'TikTok',
-        'x'         => 'X / Twitter（无内置像素，仅归因）',
+        'x'         => 'X / Twitter',
         'youtube'   => 'YouTube（无内置像素，仅归因）',
         'reddit'    => 'Reddit（无内置像素，仅归因）',
         'threads'   => 'Threads（无内置像素，仅归因）',
@@ -109,7 +109,7 @@ final class PromoService
      * （这些平台可以只建渠道 + 复制链接，不要求填像素ID/代码）
      */
     public const NO_PIXEL_PLATFORMS = [
-        'general', 'other', 'x', 'instagram', 'youtube', 'reddit', 'threads',
+        'general', 'other', 'instagram', 'youtube', 'reddit', 'threads',
         'linkedin', 'quora', 'telegram', 'whatsapp', 'line', 'discord',
     ];
 
@@ -125,6 +125,7 @@ final class PromoService
         'facebook' => ['register' => 'CompleteRegistration', 'recharge' => 'Purchase',        'subscribe' => 'Subscribe'],
         'tiktok'   => ['register' => 'CompleteRegistration', 'recharge' => 'CompletePayment', 'subscribe' => 'Subscribe'],
         'google'   => ['register' => 'sign_up',              'recharge' => 'purchase',        'subscribe' => 'subscribe'],
+        'x'        => ['register' => 'CompleteRegistration', 'recharge' => 'Purchase',        'subscribe' => 'Purchase'],
     ];
 
     /** 客服弹窗全局设置 */

@@ -411,7 +411,9 @@
   var PLATFORM_EVENTS = {
     facebook: { register: 'CompleteRegistration', recharge: 'Purchase',        subscribe: 'Subscribe',       login: 'Lead' },
     tiktok:   { register: 'CompleteRegistration', recharge: 'CompletePayment', subscribe: 'Subscribe',       login: 'Login' },
-    google:   { register: 'sign_up',              recharge: 'purchase',        subscribe: 'subscribe',       login: 'login' }
+    google:   { register: 'sign_up',              recharge: 'purchase',        subscribe: 'subscribe',       login: 'login' },
+    // X（Twitter）：标准事件名，twq('track', …)；会员开通没有对应标准事件，按 Purchase 计
+    x:        { register: 'CompleteRegistration', recharge: 'Purchase',        subscribe: 'Purchase',        login: 'Lead' }
   }
 
   var ALL_EVENTS = ['register', 'recharge', 'subscribe']
@@ -424,6 +426,7 @@
   var pendingEvents = []
   var fbReady = false
   var ttReady = false
+  var xReady = false
   var gtagReady = false
 
   function addScript(src, async) {
@@ -464,6 +467,27 @@
       s.parentNode.insertBefore(t, s)
     })(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js')
     fbReady = true
+  }
+
+  /**
+   * X（Twitter）通用网站代码：uwt.js + twq('config', <pixelId>)
+   * 事件用 twq('track', <标准事件名>, {...})，与 twitter 后台的转化事件对应。
+   */
+  function ensureX() {
+    if (xReady) return
+    ;(function (e, t, n, s, u, a) {
+      e.twq || (s = e.twq = function () {
+        s.exe ? s.exe.apply(s, arguments) : s.queue.push(arguments)
+      },
+        s.version = '1.1',
+        s.queue = [],
+        u = t.createElement(n),
+        u.async = !0,
+        u.src = 'https://static.ads-twitter.com/uwt.js',
+        a = t.getElementsByTagName(n)[0],
+        a.parentNode.insertBefore(u, a))
+    })(window, document, 'script')
+    xReady = true
   }
 
   function ensureTt() {
@@ -603,6 +627,9 @@
             ensureGtag(pixel)
             window.gtag('config', pixel)
           }
+        } else if (platform === 'x' && pixel) {
+          ensureX()
+          window.twq('config', pixel)
         }
         if (code) injectCode(code)
       } catch (e) { /* 该条像素失败，继续处理下一条 */ }
@@ -669,6 +696,7 @@
         if (t.platform === 'facebook' && window.fbq) window.fbq('track', evt, payload, eid ? fbOpt : undefined)
         else if (t.platform === 'tiktok' && window.ttq) window.ttq.track(evt, payload, eid ? ttOpt : undefined)
         else if (t.platform === 'google' && window.gtag) window.gtag('event', evt, payload)
+        else if (t.platform === 'x' && window.twq) window.twq('track', evt, payload)
       } catch (e) {}
     }
   }
