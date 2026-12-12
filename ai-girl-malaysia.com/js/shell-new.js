@@ -859,7 +859,20 @@
     return fresh
   }
 
+  /* kiss 不做印尼市场：页面自带的旧语言弹窗是静态 HTML（tokens/Subscriptions 等 6 个页面），
+     里面的 Bahasa Indonesia 不会经过 LANG_HIDDEN 过滤，这里在打开前直接摘掉那一项。 */
+  function pruneLegacyIndonesian() {
+    if (!/(^|\.)kisss\.ai$/i.test(location.hostname)) return
+    var inputs = document.querySelectorAll('#language-select-modal input[name="new_locale"]')
+    Array.prototype.forEach.call(inputs, function (input) {
+      if (String(input.value || '').toLowerCase() !== 'id') return
+      var box = input.closest('form') || input.parentNode
+      if (box && box.parentNode) box.parentNode.removeChild(box)
+    })
+  }
+
   function openLangModal() {
+    pruneLegacyIndonesian()
     var m = langModalEl()
     m.classList.remove('hidden')
     m.style.display = 'block'
@@ -2480,6 +2493,7 @@
     try {
       var __bound = render()
       if (__bound) bind()
+      pruneLegacyIndonesian()
       bindSidebarTools()
       // 独立于 render()：页面没有侧栏容器时 render() 会提前 return，
       // 但顶栏分类链接仍然要改写（Chat / Game 等页就是这种情况）
