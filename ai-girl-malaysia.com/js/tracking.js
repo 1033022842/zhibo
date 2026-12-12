@@ -10,7 +10,7 @@
  * 配置来源：GET /api/v1/site/config（后台保存后 60 秒内生效，无需重新发版）
  * 全部逻辑都做了降级：拿不到配置、脚本被拦截、接口报错都不影响页面本身。
  *
- * @version 20261205capi1 业务事件不再携带 test_event_code，避免被 Facebook 当测试流量
+ * @version 20261212geo1 业务事件不再携带 test_event_code，避免被 Facebook 当测试流量
  */
 (function () {
   'use strict'
@@ -368,13 +368,64 @@
     try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), d: data })) } catch (e) { /* 隐私模式忽略 */ }
   }
 
+  /* ---------------- 地区封禁（服务端 403 / A0403） ----------------
+     /api/ 被 GeoBlock 拦下时返回 403 + A0403。页面本身是静态文件仍能打开，
+     所以这里把提示直接盖在页面上，并记住本次会话，避免刷新后先闪一下站点。 */
+  var GEO_KEY = 'sugus.geo.blocked'
+
+  function showGeoOverlay(msg) {
+    if (document.getElementById('fyGeoBlock')) return
+    var box = document.createElement('div')
+    box.id = 'fyGeoBlock'
+    box.setAttribute('style', [
+      'position:fixed', 'inset:0', 'z-index:2147483647', 'background:#0b0b0d',
+      'display:flex', 'align-items:center', 'justify-content:center', 'padding:24px',
+      'font-family:Poppins,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif',
+      'color:#fff', 'text-align:center'
+    ].join(';'))
+    box.innerHTML = '<div style="max-width:430px">' +
+      '<div style="width:56px;height:56px;border-radius:50%;margin:0 auto 18px;' +
+        'background:linear-gradient(135deg,#fc768a,#e65073);display:flex;align-items:center;' +
+        'justify-content:center;font-size:26px">&#127757;</div>' +
+      '<div style="font-size:21px;font-weight:800;letter-spacing:-.2px">Not available in your region</div>' +
+      '<div data-geo-msg style="margin-top:10px;font-size:14px;line-height:1.65;color:#a4a4a4"></div>' +
+      '<div style="margin-top:24px;font-size:12px;color:#6b6b73"></div>' +
+    '</div>'
+    box.querySelector('[data-geo-msg]').textContent = msg || ''
+    box.lastChild.lastChild.textContent = location.hostname || ''
+    ;(document.body || document.documentElement).appendChild(box)
+    try { document.documentElement.style.overflow = 'hidden' } catch (e) { /* 忽略 */ }
+  }
+
+  function geoBlocked(msg, remember) {
+    pixelsReady = true
+    pendingEvents.length = 0
+    if (remember) {
+      try { sessionStorage.setItem(GEO_KEY, msg || '1') } catch (e) { /* 忽略 */ }
+    }
+    showGeoOverlay(msg)
+  }
+
   function start() {
+    var remembered = ''
+    try { remembered = sessionStorage.getItem(GEO_KEY) || '' } catch (e) { /* 忽略 */ }
+    if (remembered) { geoBlocked(remembered === '1' ? '' : remembered, false); return }
+
     var cached = readCache()
     if (cached) { boot(cached); return }
     var url = CFG_URL + '?t=' + Math.floor(Date.now() / CACHE_TTL)
     var req
     try { req = fetch(url, { credentials: 'omit' }) } catch (e) { return }
-    req.then(function (r) { return r.json() })
+    req.then(function (r) {
+      // 地区封禁：403 且业务码 A0403，直接把提示盖在页面上
+      if (r.status === 403) {
+        return r.json().then(function (j) {
+          if (j && j.code === 'A0403') { geoBlocked(j.msg || '', true); return null }
+          return null
+        }, function () { return null })
+      }
+      return r.json()
+    })
       .then(function (d) {
         if (!d || d.code !== '00000' || !d.data) return
         writeCache(d.data)
