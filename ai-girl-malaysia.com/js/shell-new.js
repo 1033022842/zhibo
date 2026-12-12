@@ -429,6 +429,11 @@
   var LANG_UI = ['da', 'fi', 'nl', 'no', 'pl', 'pt-BR', 'sv']
   /* 先在语言弹窗里隐藏的语种（要重新开放，把代码从这里删掉即可；LANG_META 保留不动） */
   var LANG_HIDDEN = ['zh-CN']
+  /* 印尼不做这个市场：kisss.ai 上把 Bahasa Indonesia 也从语言弹窗里藏掉
+     （其它站不封印尼，保持原样） */
+  if (/(^|\.)kisss\.ai$/i.test(location.hostname) && LANG_HIDDEN.indexOf('id') === -1) {
+    LANG_HIDDEN.push('id')
+  }
 
   function langFlag(code) {
     return './assets/flags/' + (LANG_META[code] || LANG_META.en)[2] + '.svg'
