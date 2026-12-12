@@ -31,7 +31,9 @@ import deploy_creds as creds
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)                       # douyin 仓库根
 SITE_DIR = "ai-girl-malaysia.com"
-STATE_FILE = lambda c: os.path.join(HERE, f".sync_state_{c}.json")
+# loveya 与 kelymi 是同一台机器：别名共用同一份快照，避免改名后首次全量重推几十 MB
+_STATE_ALIAS = {"loveya": "kelymi"}
+STATE_FILE = lambda c: os.path.join(HERE, f".sync_state_{_STATE_ALIAS.get(c, c)}.json")
 
 # ── 客户配置 ────────────────────────────────────────────────
 CLIENTS = {
@@ -136,6 +138,7 @@ CLIENTS = {
 }
 
 # 品牌已从 kelymi 切到 loveya：--client loveya 与 --client kelymi 指同一台机器（同一份配置）。
+# 对外一律用 --client loveya；kelymi 仅作为兼容别名保留。
 CLIENTS["loveya"] = CLIENTS["kelymi"]
 
 def sh(cmd, cwd=None):

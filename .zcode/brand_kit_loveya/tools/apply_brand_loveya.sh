@@ -61,10 +61,13 @@ sed -i -E \
   -e 's#chinoir\.live#loveya.ai#g' \
   -e 's#chinoir\.chat#loveya.ai#g' \
   -e 's#chinoir\.me#loveya.ai#g' \
+  -e "s#'kelymi\.autos': \['Kelymi','\.autos'\]#'loveya.ai': ['Loveya','.ai']#g" \
+  -e "s#'loveya\.ai': \['Loveya','\.autos'\]#'loveya.ai': ['Loveya','.ai']#g" \
+  -e "s#'loveya\.ai': \['Loveya','\.ai'\], *'loveya\.ai': \['Loveya','\.ai'\]#'loveya.ai': ['Loveya','.ai']#g" \
   -e 's#kelymi\.autos#loveya.ai#g' \
   -e 's#kelymi\.ai#loveya.ai#g' \
   -e "s/'Loveya','\.life'/'Loveya','.ai'/g" \
-  -e 's/support@(chinoir\.life|kelymi\.autos)/support@chinoir.life/g' \
+  -e 's/support@(sugus\.ai|chinoir\.life|kelymi\.autos|chinoir\.chat)/support@loveya.ai/g' \
   -e 's/Chinoir/Loveya/g' \
   -e 's/Kelymi/Loveya/g' \
   -e 's/Sugus\.ai/Loveya.AI/g' \
@@ -228,3 +231,9 @@ if [ -n "$stale" ]; then
   exit 1
 fi
 echo "== 自检：旧品牌图标引用 0 处 =="
+# ── 6) 登录页品牌映射自检：后缀必须与域名一致（2026-12-10：kelymi 条目只换域名 → 渲染成 Loveya.autos）──
+if grep -q "\['Loveya','\.autos'\]" Login.html 2>/dev/null; then
+  echo "!! 自检失败：Login.html 品牌映射后缀仍是 .autos"
+  exit 1
+fi
+echo "== 自检：登录页品牌映射后缀 .ai =="

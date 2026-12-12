@@ -62,6 +62,12 @@ _BASE = {
 }
 
 
+# 品牌别名：对外名 → 底层站点键。
+# 2026-12-07 品牌由 kelymi 切到 loveya.ai，机器、SSH 凭据、库都是同一台，
+# 所以 loveya 只是 kelymi 的别名；脚本里优先写 loveya，kelymi 保留兼容。
+_ALIASES = {"loveya": "kelymi"}
+
+
 def _hint(name: str, field: str) -> str:
     env = f"{_ENV_PREFIX}{name.upper()}_{field.upper()}"
     return (f"{name}.{field} 未配置：在 {_LOCAL_FILE} 里写 "
@@ -117,6 +123,12 @@ def _build() -> dict:
                 cfg[field] = int(env) if field == "port" else env
         if "port" in cfg:
             cfg["port"] = int(cfg["port"])
+    # 别名站点：先继承底层站点的全部字段，再用别名自己的本地/环境变量覆盖
+    for alias, src in _ALIASES.items():
+        if src in raw:
+            merged = dict(raw[src])
+            merged.update({k: v for k, v in raw.get(alias, {}).items() if v not in (None, "")})
+            raw[alias] = merged
     return {name: _Entry(name, cfg) for name, cfg in raw.items()}
 
 
