@@ -1,26 +1,6 @@
 
 document.addEventListener('DOMContentLoaded',function(){
     document.body.classList.add('ref-nav')
-    var style=document.createElement('style')
-    style.textContent=`body.ref-nav :is(.pc-nav,[data-main-target="mainSidebarClosedContainer"],[data-main-target="mainMobileSidebarContainer"]) ul[role=list]{gap:3px!important;padding:14px 12px!important}
-body.ref-nav :is(.pc-nav,[data-main-target="mainSidebarClosedContainer"],[data-main-target="mainMobileSidebarContainer"]) li:has(>a){padding:0;border:none}
-body.ref-nav :is(.pc-nav,[data-main-target="mainSidebarClosedContainer"],[data-main-target="mainMobileSidebarContainer"]) li>a{height:36px!important;min-height:36px;border:0!important;border-radius:8px;padding:0 10px;color:#ffffffad;background:transparent!important;box-shadow:none!important}
-body.ref-nav :is(.pc-nav,[data-main-target="mainSidebarClosedContainer"],[data-main-target="mainMobileSidebarContainer"]) li>a:is(:hover,[aria-current="page"]){background:#303030!important;color:white;box-shadow:inset 0 0 0 1px #ffffff14!important}
-body.ref-nav .pc-nav li>a span{font-weight:500;color:inherit!important;font-size:12.5px!important}
-body.ref-nav .home-icon{width:17px;height:17px;flex:none}
-
-body.ref-nav .pc-nav li>a:not(:hover):not([aria-current="page"]){color:#ffffffad!important}
-body.ref-nav .pc-nav li>a:is(:hover,[aria-current="page"]){color:#fff!important}
-body.ref-nav .pc-nav li>a svg.home-icon{width:17px!important;height:17px!important;stroke:currentColor!important}
-body.ref-nav [data-main-target="mainSidebarClosedContainer"] li>a{justify-content:center}
-body.ref-nav #head-btn-group .head-btn{position:relative!important;padding:8px 14px 0!important;border:0!important;width:auto!important}
-body.ref-nav #head-btn-group .head-btn>div>div:first-child:not(:last-child),body.ref-nav #head-btn-group .head-btn svg{display:none!important}
-body.ref-nav #head-btn-group .head-btn>div>div:last-child{position:relative;color:#ffffff99!important;font-size:13.5px!important;font-weight:500!important}
-body.ref-nav #head-btn-group .head-btn:is(:hover,:focus-visible,.active)>div>div:last-child{color:white!important;font-weight:650!important}
-body.ref-nav #head-btn-group .head-btn:focus-visible{outline:2px solid #ff2d55;outline-offset:-4px;border-radius:10px}
-body.ref-nav #head-btn-group .head-btn.active>div>div:last-child:before{content:"";position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);width:6px;height:6px;background:#ff2d55;border-radius:50%}
-`
-    document.head.appendChild(style)
     var icons = {
     "Home": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-house lucide-home size-[17px] shrink-0\" aria-hidden=\"true\"><path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"></path><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"></path></svg>",
     "Crowdfunding": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-coins size-[17px] shrink-0\" aria-hidden=\"true\"><path d=\"M13.744 17.736a6 6 0 1 1-7.48-7.48\"></path><path d=\"M15 6h1v4\"></path><path d=\"m6.134 14.768.866-.5 2 3.464\"></path><circle cx=\"16\" cy=\"8\" r=\"6\"></circle></svg>",
@@ -38,7 +18,7 @@ body.ref-nav #head-btn-group .head-btn.active>div>div:last-child:before{content:
     "Invite & Earn": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-users size-[17px] shrink-0\" aria-hidden=\"true\"><path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"></path><path d=\"M16 3.128a4 4 0 0 1 0 7.744\"></path><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"></path><circle cx=\"9\" cy=\"7\" r=\"4\"></circle></svg>",
     "Become Premium": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-crown size-[17px] shrink-0\" aria-hidden=\"true\"><path d=\"M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z\"></path><path d=\"M5 21h14\"></path></svg>"
 }
-    document.querySelectorAll('.pc-nav li>a,[data-main-target="mainSidebarClosedContainer"] li>a,[data-main-target="mainMobileSidebarContainer"] li>a').forEach(function(a){
+    document.querySelectorAll('[data-main-target="mainSidebarOpenedContainer"] li>a,[data-main-target="mainSidebarClosedContainer"] li>a,[data-main-target="mainMobileSidebarContainer"] li>a').forEach(function(a){
         var page = function(url){return new URL(url,location.href).pathname.replace('-gray.html','.html')}
         if (page(a.href)===page(location.href) && !a.hash) a.setAttribute('aria-current','page')
         else if (a.hasAttribute('aria-current')) a.removeAttribute('aria-current')
