@@ -16,6 +16,7 @@ def build(html,brand):
             raise ValueError(marker)
         html=html.replace(marker,block+'\n'+marker)
     css=between('<style>\n#app.home','</style>')+'</style>'
+    css=css.replace('</style>', '@media(max-width:640px){.k-grid .k-card{min-width:0;overflow-wrap:anywhere}} </style>')
     insert('</head>',css.replace('padding:8px 14px 0}', 'padding:8px 14px 0!important}'))
     for key,before in [('experiences','shortsShelf'),('liveRooms','privateShelf')]:
         block=between('<section class="c-shelf" id="'+key+'"','</section>')+'</section>'
@@ -32,4 +33,5 @@ if __name__=='__main__':
         folder=Path(sys.argv[1])/name
         html=build((folder/'decBase.html').read_text('utf8'),brand)
         (folder/'decHome.html').write_bytes(html.encode())
+
 
