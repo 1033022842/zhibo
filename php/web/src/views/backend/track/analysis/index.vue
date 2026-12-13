@@ -111,6 +111,7 @@
                     <el-button @click="loadPage()">搜索</el-button>
                 </div>
                 <el-table v-loading="pageLoading" :data="pageList" border stripe>
+                    <el-table-column label="页面名称" width="180" :formatter="formatPageName" />
                     <el-table-column prop="page" label="页面路径" min-width="260" show-overflow-tooltip />
                     <el-table-column prop="pv" label="浏览量 PV" width="100" align="center" sortable />
                     <el-table-column prop="uv" label="访客数 UV" width="100" align="center" />
@@ -738,6 +739,76 @@ const loadOverview = async () => {
 }
 
 /* ---------------- 页面分析 ---------------- */
+const pageNames: Record<string, string> = {
+    'achievements': '成就',
+    'anime': '动漫角色',
+    'certification': '认证',
+    'characters': '角色详情',
+    'charactersindex': '角色列表',
+    'chat': '聊天',
+    'create': '创建',
+    'createcharacter': '创建角色',
+    'crowdfunding': '众筹',
+    'cryptopay': '加密货币支付',
+    'download': '下载应用',
+    'face_swap': '换脸',
+    'featuredcharacters': '精选角色',
+    'financial': '财务',
+    'gallery': '图库',
+    'game': '游戏',
+    'game1': '游戏详情',
+    'girls': '女性角色',
+    'guys': '男性角色',
+    'home': '首页',
+    'image': '图片',
+    'index': '站点入口',
+    'invite': '邀请好友',
+    'inviter': '推广联盟',
+    'landing': '推广落地页',
+    'login': '登录',
+    'my-crowdfunding': '我的众筹',
+    'payment': '支付',
+    'posts': '动态',
+    'privacy': '隐私政策',
+    'private_content': '私密内容',
+    'privatechannel': '私密频道',
+    'purchasepoints': '积分充值',
+    'setting': '设置',
+    'settings': '设置',
+    'shop': '商城',
+    'shorts': '短剧',
+    'subscriptions': '会员订阅',
+    'subscriptions2': '会员订阅',
+    'summary': '角色信息确认',
+    'taocan': '充值套餐',
+    'terms': '服务条款',
+    'tokens': '代币',
+    'upload_media': '上传媒体',
+    'upload_video': '上传视频',
+    'withdrawal': '提现',
+    'choosebodytype': '选择体型',
+    'choosebodytypeanime': '动漫角色·选择体型',
+    'chooseclothing': '选择服装',
+    'chooseclothinganime': '动漫角色·选择服装',
+    'chooseethnicity': '选择族裔',
+    'chooseethnicityanime': '动漫角色·选择族裔',
+    'choosehairstyle': '选择发型',
+    'choosehairstyleanime': '动漫角色·选择发型',
+    'chooseoccupation': '选择职业',
+    'chooseoccupationanime': '动漫角色·选择职业',
+    'choosepersonality': '选择性格',
+    'choosepersonalityanime': '动漫角色·选择性格',
+    'chooserelationship': '选择关系',
+    'chooserelationshipanime': '动漫角色·选择关系',
+}
+
+function formatPageName(row: { page?: string }) {
+    const path = (row.page || '').split(/[?#]/)[0].toLowerCase()
+    if (path === '/' || path === '/ai/' || path === '/ai') return '站点入口'
+    const key = path.split('/').pop()?.replace(/\.html?$/, '') || ''
+    return Object.prototype.hasOwnProperty.call(pageNames, key) ? pageNames[key] : '未识别页面'
+}
+
 const pageList = ref<any[]>([])
 const pageTotal = ref(0)
 const pageNo = reactive({ page: 1 })
