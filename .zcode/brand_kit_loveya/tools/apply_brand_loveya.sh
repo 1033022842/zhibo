@@ -49,6 +49,7 @@ sed -i -E \
   -e "s#(loveya-favicon-v2\.png)(\?v=[0-9]*)?#\1?v=$STAMP#g" \
   -e "s#(apple-touch-icon-loveya-v2\.png)(\?v=[0-9]*)?#\1?v=$STAMP#g" \
   -e 's/chinoir-wordmark@2x\.png/loveya-wordmark@2x.png/g' \
+  -e 's/sugus-wordmark\.png/loveya-wordmark.png/g' \
   -e 's/chinoir-wordmark\.png/loveya-wordmark.png/g' \
   -e 's/chinoir-logo\.png/loveya-logo.png/g' \
   -e 's/share_card_(chinoir|kelymi)\.png/share_card_loveya.png/g' \
