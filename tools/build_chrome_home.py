@@ -23,7 +23,7 @@ def build(html,brand):
         insert('<section class="c-shelf" id="'+before+'"',block.replace('>Sugus</em>', '>'+brand+'</em>'))
     insert('function loadJson(url) {',between('function fillStrip(', 'function loadJson(url) {'))
     insert('// 轮播独立加载','renderExperiences(store.girls.chars)')
-    insert('</head>', '<link rel="stylesheet" href="/ai/assets/site-nav.css?v=1213s2"><script defer src="/ai/js/site-nav.js?v=1213s2"></script>')
+    insert('</head>', '<link rel="stylesheet" href="/ai/assets/site-nav.css?v=1213s3"><script defer src="/ai/js/site-nav.js?v=1213s3"></script>')
     insert('</head>',between('<link rel="stylesheet" href="/ai/assets/home-footer.css', '</head>'))
     html,n=re.subn(r"(SVG\.chat \+ '</a>') \+\n[^\n]+SVG\.shorts[^\n]+\n[^\n]+SVG\.priv[^\n]+",r"\1;",html)
     if n!=1: raise ValueError('unexpected card actions')

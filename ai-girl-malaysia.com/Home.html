@@ -28,7 +28,7 @@
 		<script src="./_shared/jquery-3.6.0.min.js"></script>
 		<script src="./assets/layer/3.1.1/layer.js"></script>
 		<script src="./js/main.js?v=20261213tabs1"></script>
-		<script src="./js/shell-new.js?v=20261212id2"></script><link rel="stylesheet" href="/ai/assets/site-nav.css?v=1213s2"><script defer src="/ai/js/site-nav.js?v=1213s2"></script>
+		<script src="./js/shell-new.js?v=20261213top3"></script><link rel="stylesheet" href="/ai/assets/site-nav.css?v=1213s3"><script defer src="/ai/js/site-nav.js?v=1213s3"></script>
 		<script src="./js/pending-order.js?v=20261018b"></script>
 		<script src="./js/event.js"></script>
 		<script src="./js/series-dialog.js?v=20261201unlock1"></script>
@@ -739,7 +739,7 @@
 					</div>
 				</div>
 			</div>
-			<!-- 右侧：已登录（由 main.js 切换显示；内容由 js/shell-new.js?v=20261212id2 渲染成新版导航形态） -->
+			<!-- 右侧：已登录（由 main.js 切换显示；内容由 js/shell-new.js?v=20261213top3 渲染成新版导航形态） -->
 			<div id="user-setting" style="display:none;" class="flex flex-1 self-stretch lg:gap-x-6 bg-main"></div>
 		</div>
 
@@ -1803,7 +1803,8 @@
                     return '<a data-turbo="false" href="./'+item[1]+'" style="--glow:'+item[2]+'">'+img+'<strong>'+item[0]+'</strong><small>'+(i===4?'New':'Explore')+'</small></a>'
                 }))
             }
-            loadJson(base+'/feed/live?limit=30').then(function(d){
+            var showLiveRooms = false;
+            if (showLiveRooms) loadJson(base+'/feed/live?limit=30').then(function(d){
                 var rooms = d && d.data && d.data.list
                 if (!Array.isArray(rooms)) return
                 function silver(r) {

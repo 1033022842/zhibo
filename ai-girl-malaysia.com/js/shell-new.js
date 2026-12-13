@@ -355,14 +355,14 @@
     { href: './shop.html', label: 'Shop', icon: 'shop' },
     { href: './shorts.html', label: 'Shorts', icon: 'shorts' },
     { href: './private_content.html', label: 'Private Content', icon: 'private' },
-    { href: './Inviter.html', label: 'Invite & Earn', icon: 'affiliate' },
-    { href: './purchasePoints.html', label: 'Tokens', icon: 'token' }
+    { href: './Inviter.html', label: 'Affiliate Program', icon: 'affiliate' },
+    { href: './purchasePoints.html', label: 'Tokens', icon: 'token' },
+    { href: './Subscriptions.html?tab=premium', label: 'Become Premium', icon: 'premium', attr: ' data-premium-cta title="Become Premium - 70% OFF"' }
   ]
 
   // 侧边栏底部：沿用站点原有三项
   var NAV_BOTTOM = [
-    { href: 'mailto:support@sugusmail.ai', label: 'Contact Us', icon: 'contact', attr: ' data-contact-us="1"' },
-    { href: './Subscriptions.html', label: 'Become Premium', icon: 'premium' }
+    { href: 'mailto:support@sugusmail.ai', label: 'Contact Us', icon: 'contact', attr: ' data-contact-us="1"' }
   ]
 
   /* sugus / heygirl 客户要求：AI Video Studio 入口登录后才可见。
@@ -379,7 +379,7 @@
   function studioEntryVisible() {
     try { return !!localStorage.getItem('live_access_token') } catch (e) { return false }
   }
-  var MAIN_NAV_RAW = ['Home', 'Discover', 'Chat', 'Shorts', 'Private Content', 'AI Video Studio', 'Create Character', 'Invite & Earn', 'Tokens'].map(function (label) {
+  var MAIN_NAV_RAW = ['Home', 'Discover', 'Chat', 'Shorts', 'Private Content', 'AI Video Studio', 'Create Character', 'Affiliate Program', 'Tokens', 'Become Premium'].map(function (label) {
     return NAV.filter(function (n) { return n.label === label })[0]
   })
   function mainNav() {
@@ -389,7 +389,6 @@
   }
   var MAIN_NAV = mainNav()
   var MORE_NAV = NAV.filter(function (n) { return MAIN_NAV.indexOf(n) === -1 })
-    .concat(NAV_BOTTOM.filter(function (n) { return n.icon !== 'contact' }))
     .concat([{ href: './Home.html#install-app', label: 'Get App', icon: 'appdl' }])
 
   /* 支持的语言：原站“Select your language”大弹窗（13 种）基础上扩展常用语种
