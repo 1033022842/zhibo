@@ -235,7 +235,11 @@ final class LoginGateway extends BaseController
             return response('OK');
         }
         if (($m[1] ?? '') === '') {
-            $this->telegramReply($chatId, 'Welcome! Open our website and tap the Telegram button to sign in.');
+            $this->telegramReply(
+                $chatId,
+                'Tap the button below to open the site and sign in.',
+                $this->siteKeyboard()
+            );
             return response('OK');
         }
         $code = $m[1];
@@ -259,20 +263,41 @@ final class LoginGateway extends BaseController
             return response('OK');
         }
         $redis->setex($key, 300, json_encode($data, JSON_THROW_ON_ERROR));
-        $this->telegramReply($chatId, '✅ Signed in — you can close this chat and return to the site.');
+        $this->telegramReply(
+            $chatId,
+            '✅ Signed in — tap the button below to go back to the site.',
+            $this->siteKeyboard()
+        );
         return response('OK');
     }
 
-    /** 给发起登录的用户回一条确认（失败静默，不影响登录流程） */
-    private function telegramReply(string $chatId, string $text): void
+    /** 机器人回复里的「打开网站」按钮（Telegram Web App，点开即在站内浏览器打开首页） */
+    private function siteKeyboard(): array
+    {
+        $host = (string) $this->request->host();
+        if ($host === '' || !preg_match('/^[a-z0-9.-]+(:\d+)?$/i', $host)) {
+            $host = 'www.sugus.ai';
+        }
+        return [
+            'inline_keyboard' => [[
+                ['text' => 'Open the website', 'web_app' => ['url' => 'https://' . $host . '/ai/Home.html']],
+            ]],
+        ];
+    }
+
+    private function telegramReply(string $chatId, string $text, ?array $markup = null): void
     {
         if ($chatId === '' || !ctype_digit($chatId)) {
             return;
         }
+        $payload = ['chat_id' => (int) $chatId, 'text' => $text];
+        if ($markup !== null) {
+            $payload['reply_markup'] = $markup;
+        }
         try {
             (new Client(['timeout' => 4, 'connect_timeout' => 3, 'http_errors' => false]))->post(
                 'https://api.telegram.org/bot' . trim((string) config('social.telegram.bot_token', '')) . '/sendMessage',
-                ['json' => ['chat_id' => (int) $chatId, 'text' => $text]]
+                ['json' => $payload]
             );
         } catch (\Throwable) {
             // 确认消息发不出去不影响登录。
