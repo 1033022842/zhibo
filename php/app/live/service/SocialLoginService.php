@@ -156,6 +156,71 @@ final class SocialLoginService
         return ['subject' => $id, 'email' => '', 'nickname' => trim($first . ' ' . $last) ?: 'Member'];
     }
 
+    /**
+     * 校验 Telegram Mini App（WebApp）的 initData。
+     * 签名规则：secret = HMAC_SHA256(key="WebAppData", msg=bot_token)，再对按 key 排序的
+     * "k=v" 串（剔除 hash）做 HMAC_SHA256；auth_date 限 24h。initData 由 Telegram 客户端注入，
+     * 浏览器无法伪造；同一份 initData 重放只能换回同一身份的新 token，不构成越权，
+     * 因此这里只做时效校验 + 入口限流，不做一次性 nonce（否则用户刷新页面就登不回去）。
+     */
+    public function verifyTelegramWebApp(string $initData): array
+    {
+        $cfg = (array) config('social.telegram', []);
+        $token = trim((string) ($cfg['bot_token'] ?? ''));
+        if ($token === '') {
+            throw new BusinessException(ResultCode::SERVER_ERROR, 'This sign-in provider is not configured yet.');
+        }
+        $initData = trim($initData);
+        if ($initData === '' || strlen($initData) > 4096) {
+            throw new BusinessException(ResultCode::AUTH_FAILED, 'Invalid Telegram authorization.');
+        }
+        parse_str($initData, $fields);
+        if (!is_array($fields)) {
+            throw new BusinessException(ResultCode::AUTH_FAILED, 'Invalid Telegram authorization.');
+        }
+        $hash = (string) ($fields['hash'] ?? '');
+        if (!preg_match('/^[a-f0-9]{64}$/D', $hash)) {
+            throw new BusinessException(ResultCode::AUTH_FAILED, 'Invalid Telegram authorization.');
+        }
+        $authDate = (int) ($fields['auth_date'] ?? 0);
+        if ($authDate <= 0 || abs(time() - $authDate) > self::TELEGRAM_AUTH_TTL) {
+            throw new BusinessException(ResultCode::AUTH_FAILED, 'Telegram authorization expired. Please try again.');
+        }
+        $pairs = [];
+        foreach ($fields as $key => $value) {
+            if ($key === 'hash' || !is_string($value)) {
+                continue;
+            }
+            $pairs[$key] = $key . '=' . $value;
+        }
+        ksort($pairs, SORT_STRING);
+        $secret = hash_hmac('sha256', $token, 'WebAppData', true);
+        $expected = hash_hmac('sha256', implode("\n", $pairs), $secret);
+        if (!hash_equals($expected, $hash)) {
+            throw new BusinessException(ResultCode::AUTH_FAILED, 'Invalid Telegram authorization.');
+        }
+        $user = json_decode((string) ($fields['user'] ?? ''), true);
+        if (!is_array($user)) {
+            throw new BusinessException(ResultCode::AUTH_FAILED, 'Invalid Telegram authorization.');
+        }
+        $id = (string) ($user['id'] ?? '');
+        if (!preg_match('/^[1-9][0-9]{0,19}$/D', $id)) {
+            throw new BusinessException(ResultCode::AUTH_FAILED, 'Invalid Telegram authorization.');
+        }
+        $first = mb_substr(trim((string) ($user['first_name'] ?? '')), 0, 64);
+        $last = mb_substr(trim((string) ($user['last_name'] ?? '')), 0, 64);
+        $startParam = (string) ($fields['start_param'] ?? '');
+        if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $startParam)) {
+            $startParam = '';
+        }
+        return [
+            'subject' => $id,
+            'email' => '',
+            'nickname' => trim($first . ' ' . $last) ?: 'Member',
+            'start_param' => $startParam,
+        ];
+    }
+
     private static function validCallback(string $uri, string $provider): bool
     {
         $parts = parse_url($uri);

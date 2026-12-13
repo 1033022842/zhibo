@@ -216,6 +216,53 @@ final class LoginGateway extends BaseController
     }
 
     /**
+     * Telegram Mini App 自动登录：用户在 Telegram 内置浏览器打开站点时，客户端注入 initData
+     * （含身份 + 签名），验签通过直接发 token —— 用户进站即已登录，不需要再点登录按钮。
+     * tg_start 为广告渠道标记（/start <payload> → 机器人按钮 URL 带入），仅用于注册归因。
+     */
+    public function telegramWebAppLogin()
+    {
+        $this->throttle('tg_webapp_ip:', $this->request->ip(), 60);
+        // 必须走原始 body：框架默认输入过滤会把 initData 里的 & 变成 &amp;、引号变成实体，验签必然失败
+        $raw = (string) $this->request->getInput();
+        $initData = '';
+        $startRaw = '';
+        if ($raw !== '') {
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded)) {
+                $initData = (string) ($decoded['init_data'] ?? '');
+                $startRaw = (string) ($decoded['tg_start'] ?? '');
+            } else {
+                parse_str($raw, $form);
+                $initData = (string) ($form['init_data'] ?? '');
+                $startRaw = (string) ($form['tg_start'] ?? '');
+            }
+        }
+        if ($initData === '') {
+            $initData = htmlspecialchars_decode((string) $this->request->post('init_data', ''), ENT_QUOTES);
+            $startRaw = htmlspecialchars_decode((string) $this->request->post('tg_start', ''), ENT_QUOTES);
+        }
+        $identity = (new SocialLoginService())->verifyTelegramWebApp($initData);
+        $context = $this->context();
+        $start = trim($startRaw);
+        if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $start)) {
+            $start = (string) ($identity['start_param'] ?? '');
+        }
+        if ($start !== '') {
+            if (($context['attr']['link_name'] ?? '') === '') {
+                $context['attr']['link_name'] = mb_substr($start, 0, 128);
+            }
+            if (($context['attr']['channel'] ?? '') === '') {
+                $context['attr']['channel'] = 'telegram';
+            }
+        }
+        $result = (new UserService())->loginWithIdentity('telegram', (string) $identity['subject'], '',
+            (string) $identity['nickname'], $this->request->ip(), $context['device_id'],
+            $context['invite_code'], $context['attr']);
+        return $this->complete($result, $context);
+    }
+
+    /**
      * Telegram bot webhook（setWebhook 指向本接口，secret_token = sha256(bot_token) 前 24 位）。
      * 只处理私聊 /start <code>：把 Telegram 身份写入待登录 code，回复确认文案。
      */
@@ -234,23 +281,36 @@ final class LoginGateway extends BaseController
         if (!is_array($from) || !preg_match('/^\/start(?: ([A-Za-z0-9_-]{1,64}))?$/', $text, $m)) {
             return response('OK');
         }
-        if (($m[1] ?? '') === '') {
+        $payload = (string) ($m[1] ?? '');
+        if ($payload === '') {
             $this->telegramReply(
                 $chatId,
                 'Tap the button below to open the site and sign in.',
-                $this->siteKeyboard()
+                $this->siteKeyboard('')
             );
             return response('OK');
         }
-        $code = $m[1];
-        if (!preg_match('/^[a-f0-9]{32}$/D', $code)) {
+        // 非登录码时当作广告渠道标记（?start=fb_ads_01）：原样透传到按钮 URL 做注册归因
+        if (!preg_match('/^[a-f0-9]{32}$/D', $payload)) {
+            $tag = preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $payload) ? $payload : '';
+            $this->telegramReply(
+                $chatId,
+                'Tap the button below to open the site and sign in.',
+                $this->siteKeyboard($tag)
+            );
             return response('OK');
         }
+        $code = $payload;
         $redis = \think\facade\Cache::store('redis')->handler();
         $key = 'tg_login_code:' . hash('sha256', $code);
         $raw = $redis->get($key);
         $data = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
         if (!is_array($data) || !isset($data['browser'])) {
+            $this->telegramReply(
+                $chatId,
+                'Tap the button below to open the site and sign in.',
+                $this->siteKeyboard('')
+            );
             return response('OK');
         }
         $first = mb_substr(trim((string) ($from['first_name'] ?? '')), 0, 64);
@@ -266,21 +326,25 @@ final class LoginGateway extends BaseController
         $this->telegramReply(
             $chatId,
             '✅ Signed in — tap the button below to go back to the site.',
-            $this->siteKeyboard()
+            $this->siteKeyboard('')
         );
         return response('OK');
     }
 
     /** 机器人回复里的「打开网站」按钮（Telegram Web App，点开即在站内浏览器打开首页） */
-    private function siteKeyboard(): array
+    private function siteKeyboard(string $payload = ''): array
     {
         $host = (string) $this->request->host();
         if ($host === '' || !preg_match('/^[a-z0-9.-]+(:\d+)?$/i', $host)) {
             $host = 'www.sugus.ai';
         }
+        $url = 'https://' . $host . '/ai/Home.html';
+        if ($payload !== '') {
+            $url .= '?tg_start=' . rawurlencode($payload);
+        }
         return [
             'inline_keyboard' => [[
-                ['text' => 'Open the website', 'web_app' => ['url' => 'https://' . $host . '/ai/Home.html']],
+                ['text' => 'Open the website', 'web_app' => ['url' => $url]],
             ]],
         ];
     }

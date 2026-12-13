@@ -13,5 +13,7 @@ Route::post('live/socialExchange', '\app\api\controller\LoginGateway@socialExcha
 Route::post('live/telegramLogin', '\app\api\controller\LoginGateway@telegramLogin');
 Route::post('live/telegramStart', '\app\api\controller\LoginGateway@telegramStart');
 Route::post('live/telegramPoll', '\app\api\controller\LoginGateway@telegramPoll');
+// Telegram Mini App 自动登录（initData 验签，进站即登录）
+Route::post('live/telegramWebAppLogin', '\app\api\controller\LoginGateway@telegramWebAppLogin');
 // Telegram bot webhook（setWebhook 指向这里；对 Telegram 服务器开放，无需鉴权中间件）
 Route::post('live/telegramWebhook', '\app\api\controller\LoginGateway@telegramWebhook');

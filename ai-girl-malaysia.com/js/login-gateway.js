@@ -160,6 +160,61 @@
     location.replace(safeReturn(target || data.redirect) || returnPath())
   }
 
+
+  /* —— Telegram Mini App 自动登录 ——
+     用户在 Telegram 内置浏览器打开站点时，客户端会注入 initData（身份 + 签名）。
+     读到就直接换 token：进站即已登录，不用再点登录按钮。普通浏览器完全不受影响。 */
+  var tgScriptLoading = false
+
+  function tgWebApp() {
+    var t = window.Telegram
+    return t && t.WebApp && typeof t.WebApp.initData === 'string' && t.WebApp.initData ? t.WebApp : null
+  }
+
+  function inTelegramWebView() {
+    return /Telegram/i.test(navigator.userAgent || '') || location.hash.indexOf('tgWebAppData') >= 0 ||
+      location.search.indexOf('tgWebAppStartParam') >= 0
+  }
+
+  function loadTelegramSdk(done) {
+    if (tgWebApp()) { done(true); return }
+    if (!inTelegramWebView()) { done(false); return }
+    if (!tgScriptLoading) {
+      tgScriptLoading = true
+      var script = document.createElement('script')
+      script.src = 'https://telegram.org/js/telegram-web-app.js'
+      script.async = true
+      document.head.appendChild(script)
+    }
+    var tries = 20
+    var timer = setInterval(function () {
+      if (tgWebApp()) { clearInterval(timer); done(true); return }
+      if (--tries <= 0) { clearInterval(timer); done(false) }
+    }, 250)
+  }
+
+  function telegramAutoLogin() {
+    // 已有登录态就不打扰；换号/退出后再进站仍会自动登录
+    if (localStorage.getItem('live_access_token')) return
+    loadTelegramSdk(function (ok) {
+      if (!ok) return
+      var webApp = tgWebApp()
+      try { webApp.ready(); webApp.expand() } catch (e) { /* 老版本客户端没有这些方法 */ }
+      var params = new URLSearchParams(location.search)
+      var start = params.get('tg_start') || ''
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(start)) start = ''
+      var payload = context()
+      payload.init_data = webApp.initData
+      if (start) payload.tg_start = start
+      post('/telegramWebAppLogin', payload).then(function (data) {
+        afterLogin(data)
+      }).catch(function (err) {
+        // 自动登录失败不打扰用户：退回普通登录入口，initData 过期/跨域被拦都可能走到这里
+        if (window.console) console.warn('[telegram] auto sign-in skipped:', err && err.message)
+      })
+    })
+  }
+
   function installStyle() {
     if (document.getElementById('live-login-gateway-style')) return
     var style = document.createElement('style')
@@ -1011,6 +1066,8 @@
   function ready() {
     // 推广域交接回来时先续接 OAuth，不再弹二次登录框
     if (resumeOAuth()) return
+    // Telegram 内置浏览器：先尝自动登录（成功会直接刷新成已登录态）
+    try { telegramAutoLogin() } catch (e) { /* 自动登录失败不影响正常入口 */ }
     // 老站弹窗替换先跑：initialize() 依赖 /loginOptions 网络请求，失败时不能连带跳过替换
     try { upgradeLegacyModal() } catch (e) { if (window.console) console.warn('[login] legacy swap failed', e) }
     bindLoginEntries()
