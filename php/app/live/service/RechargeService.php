@@ -201,6 +201,21 @@ final class RechargeService
             'updated_at'     => date('Y-m-d H:i:s'),
         ];
 
+        if ($isGateway) {
+            // 网关按「用户」分配收款地址：同一用户多笔未支付单会共用一个地址，
+            // 回调只有 amount 能和订单对上，两笔同额单就会串账（实测踩过）。
+            // 所以开新单时把该用户其它未支付的网关单置为关闭(3)，保证一个地址同一时刻只有一笔活单。
+            Db::connect('live_mysql')->table('lp_recharge_order')
+                ->where('pay_channel', $channel->type)
+                ->where('user_id', $userId)
+                ->where('status', 0)
+                ->update([
+                    'status'       => 3,
+                    'admin_remark' => 'CybirdPay 新订单顶替，旧单自动关闭',
+                    'updated_at'   => date('Y-m-d H:i:s'),
+                ]);
+        }
+
         $payAddress = '';
         if ($isGateway) {
             // 先向网关下单拿专属收款地址，失败就不落库（避免用户看到一个收不到钱的地址）

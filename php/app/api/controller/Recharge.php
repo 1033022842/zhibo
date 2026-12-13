@@ -752,22 +752,48 @@ final class Recharge extends BaseController
             return $ack();
         }
 
-        $db    = \think\facade\Db::connect('live_mysql');
-        $order = $db->table('lp_recharge_order')
+        $db   = \think\facade\Db::connect('live_mysql');
+        $recv = (float) $amount;
+
+        // 候选：同地址的「待支付(0)」与「已关闭(3)」订单。
+        // 网关按用户分配地址，同一用户连开两单会共用一个地址，所以不能只看最新一单：
+        //   1) 金额完全相符的优先（每单金额不同，这是最强信号）
+        //   2) 其次最早的待支付单（先进先出，避免把新单顶掉）
+        //   3) 只剩已关闭单时按最晚一单补单（用户超时后付款，钱已到账不能吞）
+        $cands = $db->table('lp_recharge_order')
             ->where('pay_channel', 'cybird')
             ->where('pay_url', 'addr:' . $to)
-            ->where('status', 0)
-            ->order('id', 'desc')
-            ->find();
+            ->whereIn('status', [0, 3])
+            ->order('id', 'asc')
+            ->select()->toArray();
+
+        // 分「待支付」「已关闭」两组各自按金额优先匹配：
+        //   待支付组取最早一单（先进先出），已关闭组取最新一单（最近一次下单才是用户真正在付的）
+        $open   = array_values(array_filter($cands, static fn($r) => (int) $r['status'] === 0));
+        $closed = array_values(array_filter($cands, static fn($r) => (int) $r['status'] === 3));
+
+        $matchAmount = static function (array $list) use ($recv) {
+            foreach ($list as $row) {
+                if (abs((float) $row['pay_amount'] - $recv) < 0.011) {
+                    return $row;
+                }
+            }
+            return null;
+        };
+
+        $order = $matchAmount($open)
+            ?? ($open[0] ?? null)
+            ?? (($closed ? $matchAmount(array_reverse($closed)) : null))
+            ?? ($closed ? end($closed) : null);
 
         if (!$order) {
-            // 地址匹配不上（可能订单已入账/已过期）：用户维度 + 金额兜底，仍找不到就记日志
+            // 地址匹配不上：用户维度 + 金额兜底，仍找不到就记日志等人工
             $uid = (int) ($params['openid'] ?? 0);
             if ($uid > 0) {
                 $order = $db->table('lp_recharge_order')
                     ->where('pay_channel', 'cybird')
                     ->where('user_id', $uid)
-                    ->where('status', 0)
+                    ->whereIn('status', [0, 3])
                     ->where('pay_amount', $amount)
                     ->order('id', 'asc')
                     ->find();
@@ -776,6 +802,24 @@ final class Recharge extends BaseController
 
         if (!$order) {
             \think\facade\Log::warning('[recharge:notifyCybirdPay] 到账通知找不到待支付订单 to=' . $to . ' amount=' . $amount . ' hash=' . $hash);
+            return $ack();
+        }
+
+        // 金额核对：少付超过 2%（含网关扣费）不自动入账，挂人工，避免 3.5 换 130 代币
+        $need = (float) $order['pay_amount'];
+        if ($recv + 0.000001 < $need * 0.98) {
+            $db->table('lp_recharge_order')->where('id', $order['id'])->update([
+                'pay_state'    => 0,
+                'admin_remark' => sprintf('CybirdPay 到账金额不足：应收 %.2f，实收 %.6f，hash=%s，待人工核对', $need, $recv, $hash),
+                'updated_at'   => date('Y-m-d H:i:s'),
+            ]);
+            \think\facade\Log::warning(sprintf(
+                '[recharge:notifyCybirdPay] 金额不足，挂人工 order=%s need=%.2f recv=%.6f hash=%s',
+                $order['order_no'],
+                $need,
+                $recv,
+                $hash
+            ));
             return $ack();
         }
 
