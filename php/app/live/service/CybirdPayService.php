@@ -55,6 +55,16 @@ final class CybirdPayService
      */
     public static function sign(array $params, string $secret, string $timestamp): string
     {
+        return md5($secret . self::dataString($params) . $timestamp);
+    }
+
+    /**
+     * 拼串：键名升序、跳过 sign、空值不参与，得到 "k1=v1&k2=v2"
+     *
+     * 同时用于两处：md5 的 sign（拼 secret/timestamp）与 RSA 的 clientSign（只用拼串本身）。
+     */
+    public static function dataString(array $params): string
+    {
         ksort($params);
         $pairs = [];
         foreach ($params as $k => $v) {
@@ -70,7 +80,7 @@ final class CybirdPayService
             }
             $pairs[] = $k . '=' . $v;
         }
-        return md5($secret . implode('&', $pairs) . $timestamp);
+        return implode('&', $pairs);
     }
 
     /**
@@ -100,16 +110,27 @@ final class CybirdPayService
         $sign      = self::sign($params, (string) $this->cfg['secret'], $timestamp);
         $url       = rtrim((string) $this->cfg['gateway'], '/') . self::DEPOSIT_PATH;
 
+        // 文档[推荐]的 clientSign：对同一份拼串做 RSA(SHA256withRSA) 签名，
+        // 平台用商户后台登记的「商户RSA公钥」验签 —— 配了私钥就带上，验签通过后请求更可信
+        $headers = [
+            'key'          => (string) $this->cfg['key'],
+            'sign'         => $sign,
+            'timestamp'    => $timestamp,
+            'Content-Type' => 'application/json',
+        ];
+        try {
+            if (!empty($this->cfg['client_sign'])) {
+                $headers['clientSign'] = $this->signRsa(self::dataString($params));
+            }
+        } catch (\Throwable $e) {
+            Log::warning('[cybirdpay] clientSign 未生成（不影响 md5 主签名）：' . $e->getMessage());
+        }
+
         $client = new Client(['timeout' => (int) ($this->cfg['timeout'] ?? 15), 'http_errors' => false]);
         try {
             $resp = $client->post($url, [
-                'headers' => [
-                    'key'          => (string) $this->cfg['key'],
-                    'sign'         => $sign,
-                    'timestamp'    => $timestamp,
-                    'Content-Type' => 'application/json',
-                ],
-                'json' => $params,
+                'headers' => $headers,
+                'json'    => $params,
             ]);
         } catch (\Throwable $e) {
             Log::error('[cybirdpay] 建单请求异常：' . $e->getMessage() . ' order=' . $outOrderNo);
@@ -170,21 +191,7 @@ final class CybirdPayService
         }
 
         ksort($post);
-        $pairs = [];
-        foreach ($post as $k => $v) {
-            if ((string) $k === 'sign') {
-                continue;
-            }
-            if (is_array($v) || is_object($v)) {
-                $v = json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            }
-            $v = (string) $v;
-            if ($v === '') {
-                continue;
-            }
-            $pairs[] = $k . '=' . $v;
-        }
-        $plain = implode('&', $pairs);
+        $plain = self::dataString($post);
 
         if ((string) ($this->cfg['callback_sign_mode'] ?? 'rsa') === 'md5') {
             $expect = md5($plain . (string) $this->cfg['secret']);
@@ -221,5 +228,60 @@ final class CybirdPayService
     public static function addressOf(string $payUrl): string
     {
         return str_starts_with($payUrl, 'addr:') ? substr($payUrl, 5) : '';
+    }
+
+    /** 我方（商户）RSA 私钥：后台登记的「商户RSA公钥」与它配对 */
+    public function merchantPrivateKey(): \OpenSSLAsymmetricKey
+    {
+        $file = (string) ($this->cfg['merchant_private_key_file'] ?? '');
+        if ($file === '' || !is_file($file)) {
+            throw new \RuntimeException('未配置商户私钥文件（.env [CYBIRDPAY] MERCHANT_PRIVATE_KEY_FILE）');
+        }
+        $key = openssl_pkey_get_private((string) file_get_contents($file));
+        if ($key === false) {
+            throw new \RuntimeException('商户私钥格式错误');
+        }
+        return $key;
+    }
+
+    /** 用商户私钥做 SHA256 签名，返回 base64（代付等需要商户签名的接口用） */
+    public function signRsa(string $plain): string
+    {
+        $sig = '';
+        if (!openssl_sign($plain, $sig, $this->merchantPrivateKey(), OPENSSL_ALGO_SHA256)) {
+            throw new \RuntimeException('商户签名失败');
+        }
+        return base64_encode($sig);
+    }
+
+    /**
+     * 代付/提现回调验签 —— 用平台的「提现风控 RSA 公钥」，规则同收款回调
+     */
+    public function verifyWithdrawCallback(array $post): array
+    {
+        $sign = (string) ($post['sign'] ?? '');
+        if ($sign === '') {
+            throw new \RuntimeException('提现回调缺少 sign');
+        }
+        $pub = (string) ($this->cfg['withdraw_public_key'] ?? '');
+        if ($pub === '') {
+            throw new \RuntimeException('未配置平台提现风控公钥（.env [CYBIRDPAY] WITHDRAW_PUBLIC_KEY）');
+        }
+        $plain = self::dataString($post);
+        $pem = "-----BEGIN PUBLIC KEY-----\n" . chunk_split($pub, 64, "\n") . "-----END PUBLIC KEY-----\n";
+        $key = openssl_pkey_get_public($pem);
+        if ($key === false) {
+            throw new \RuntimeException('提现风控公钥格式错误');
+        }
+        $raw = base64_decode($sign, true);
+        if ($raw === false) {
+            throw new \RuntimeException('提现回调 sign 不是合法 base64');
+        }
+        $ok = openssl_verify($plain, $raw, $key, OPENSSL_ALGO_SHA256) === 1
+            || openssl_verify($plain, $raw, $key, OPENSSL_ALGO_SHA1) === 1;
+        if (!$ok) {
+            throw new \RuntimeException('提现回调 RSA 验签失败');
+        }
+        return $post;
     }
 }

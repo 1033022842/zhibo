@@ -725,6 +725,14 @@ final class Recharge extends BaseController
         $hash   = (string) ($params['hash'] ?? '');
         $amount = (string) ($params['amount'] ?? '');
 
+        // 币种白名单：只认 .env 里配的 tokenid（4 = TRON USDT），别的币到账不入帐
+        $tokenId     = (string) ($params['tokenid'] ?? '');
+        $expectToken = (string) config('cybirdpay.token_id', '');
+        if ($tokenId !== '' && $expectToken !== '' && $tokenId !== $expectToken) {
+            \think\facade\Log::warning('[recharge:notifyCybirdPay] 币种不匹配，忽略 tokenid=' . $tokenId . ' expect=' . $expectToken);
+            return json(['code' => 0, 'message' => 'ignored token', 'data' => null, 'error' => null]);
+        }
+
         \think\facade\Log::info(sprintf(
             '[recharge:notifyCybirdPay] type=%s status=%s to=%s amount=%s hash=%s',
             $type,
@@ -785,6 +793,44 @@ final class Recharge extends BaseController
         }
 
         return $ack();
+    }
+
+    /**
+     * CybirdPay 提现风控回调（商户后台「提现交易风控回调URL」）
+     *
+     * 平台在放款前问一句「这单有效吗」，回 code=0 放行、其它码按风控失败处理。
+     * 本站没有提现业务：默认一律驳回（code=1），避免这套密钥被拿去当白手套；
+     * 真要做提现时把 .env [CYBIRDPAY] WITHDRAW_APPROVE 设成 1 才放行。
+     */
+    public function notifyCybirdWithdraw()
+    {
+        $gw   = new \app\live\service\CybirdPayService();
+        $raw  = (string) $this->request->getContent();
+        $post = json_decode($raw, true);
+        if (!is_array($post)) {
+            $post = (array) $this->request->post();
+        }
+
+        try {
+            $params = $gw->verifyWithdrawCallback($post);
+        } catch (\Throwable $e) {
+            \think\facade\Log::error('[recharge:notifyCybirdWithdraw] 验签失败：' . $e->getMessage() . ' raw=' . mb_substr($raw, 0, 2000));
+            return json(['code' => 400, 'msg' => 'invalid sign'], 400);
+        }
+
+        \think\facade\Log::info(sprintf(
+            '[recharge:notifyCybirdWithdraw] status=%s amount=%s to=%s safecode=%s',
+            (string) ($params['status'] ?? ''),
+            (string) ($params['amount'] ?? ''),
+            (string) ($params['to'] ?? ''),
+            (string) ($params['safecode'] ?? '')
+        ));
+
+        $approve = (string) env('cybirdpay.withdraw_approve', '0') === '1';
+        if (!$approve) {
+            return json(['code' => 1, 'msg' => 'withdrawal not supported'], 200);
+        }
+        return json(['code' => 0, 'msg' => 'ok.'], 200);
     }
 
     /**

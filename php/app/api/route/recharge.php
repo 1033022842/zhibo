@@ -26,6 +26,9 @@ Route::post('v1/recharge/notifyCregis', '\app\api\controller\Recharge@notifyCreg
 // CybirdPay（MatrixPay 快速模式）充值到账通知（免登录，RSA 验签，ACK JSON code=0）
 Route::post('v1/recharge/notifyCybirdPay', '\app\api\controller\Recharge@notifyCybirdPay');
 
+// CybirdPay 提现风控二次确认（免登录，独立风控公钥验签；本站无提现业务，默认驳回）
+Route::post('v1/recharge/notifyCybirdWithdraw', '\app\api\controller\Recharge@notifyCybirdWithdraw');
+
 // AIPowerPay 异步通知（免登录，回调方为支付网关）
 Route::post('v1/recharge/notifyAiPowerPay', '\app\api\controller\Recharge@notifyAiPowerPay');
 

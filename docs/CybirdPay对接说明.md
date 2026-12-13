@@ -97,3 +97,47 @@ ORDER_PREFIX = CYB
   `min_amount` 从 3.99 往上调。
 - 回调 `sign` 的验签串口径（是否包含空值字段）文档未给样例，代码按「跳过空值」实现并同时兼容
   SHA256 / SHA1；沙箱打通后用真实回调校准。
+
+## 九、正式环境打通记录（2026-12-13）
+
+### 9.1 商户后台要填的两个回调
+
+| 商户后台字段 | 填什么 | 说明 |
+|---|---|---|
+| 币种 | USDT（TRON / TRC-20），`tokenid=4` | 文档《系统参数》：4=TRON主网USDT（1=ETH 2=ETH-USDT 3=TRX 5=BNB 6=BSC-USDT） |
+| 回调URL | `https://loveya.ai/api/v1/recharge/notifyCybirdPay` | 充值/提现交易状态推送，POST JSON，带 `sign`（平台公钥验） |
+| 提现交易风控回调URL | 建议**留空**；若平台强制填，填 `https://loveya.ai/api/v1/recharge/notifyCybirdWithdraw` | 本站无提现业务，该接口默认回 `code=1` 一律驳回（`.env [CYBIRDPAY] WITHDRAW_APPROVE=1` 才放行） |
+
+### 9.2 IP 白名单
+
+商户后台「系统设定 → IP白名单」必须加服务器出网 IP **`172.81.99.42`**，否则建单直接返回
+`10404 IP restricted access/IP禁用`。沙箱节点会返回 `10504 Invalid KEY`（这套 key 只属正式环境）。
+
+### 9.3 clientSign 必须关闭（重要）
+
+`[推荐]` 的请求头 `clientSign`（RSA-SHA256 签名）在**商户后台未登记「商户RSA公钥」**时，
+平台不会忽略，而是整单报 `Signature Error./請求交易的RSA簽署公鑰驗證失敗`，连 `sign` 一起判失败。
+因此 `.env` 里 `CLIENT_SIGN` 默认 **`0`**：只发 md5 主签名即可建单成功。
+
+后台登记商户公钥后想启用，改 `.env` → `CLIENT_SIGN=1`；
+我方公钥由服务器私钥配对生成：`php/.secrets/cybirdpay_merchant_private.pem`（600），
+公钥 base64 见本机 `.secrets/cybirdpay_merchant_public.pem`。
+
+### 9.4 实测结果
+
+- `createDeposit('PROBE…', 1, '3.99')` → `order=20261213194945024271 addr=TPUta2qKoRxRhf1Jmpvdw7cJLWgC56rYyD`（TRON 地址，tokenid=4 正确）
+- 站内真实下单 `submitOrder(1, 13, 3.99)` → `order_no=RC202612132000448551`，`pay_url=addr:TPUta2q…`，
+  `diamond_amount=130`（72 基础 + 58 首充 80% 加赠），与 `quote-amount` 报价一致
+- 回调路由：`POST notifyCybirdPay/notifyCybirdWithdraw` 坏签名均返回 400 `invalid sign`（路由已通、验签生效）
+
+### 9.5 USDT 渠道收敛
+
+两条 USDT 并存会让前台出现两个同名选项，已按「网关独占」收敛：
+
+```sql
+UPDATE lp_recharge_channel SET status=0 WHERE id IN (1,13);  -- 先全关
+UPDATE lp_recharge_channel SET status=1 WHERE id=13;         -- 只开 CybirdPay
+```
+
+回切原生地址：`UPDATE lp_recharge_channel SET status=0 WHERE id=13; UPDATE lp_recharge_channel SET status=1 WHERE id=1;`
+（`id=1` 的通道记录、固定地址 `TXg3h152z3MLE399oUqVU6p9MmKLfWjXMZ` 都保留，随时可回）
