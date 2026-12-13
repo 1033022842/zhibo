@@ -14,7 +14,7 @@
       :fullscreen="false"
       autoplay
     >
-      <p>您的浏览器不支持 video 标签。</p>
+      <p>Video unavailable</p>
     </video>
 
     <video
@@ -38,11 +38,11 @@
           
           <span v-if="privilegeActive" class="pill privilege">{{ privilegeBadgeText }}</span>
         </div>
-        <button class="close-btn" type="button" @click="goBack">返回</button>
+        <button class="close-btn" type="button" @click="goBack">Back</button>
       </div>
       <div v-if="privilegeToast" class="privilege-toast">{{ privilegeToast }}</div>
 
-      <div v-if="loading" class="center-tip">房间加载中...</div>
+      <div v-if="loading" class="center-tip">Loading room…</div>
       <div v-else-if="error" class="center-tip error">{{ error }}</div>
 
       <template v-else-if="room">
@@ -53,22 +53,22 @@
 
         <div class="right-panel">
           <div class="metric">
-            <span>在线</span>
+            <span>Online</span>
             <strong>{{ onlineText }}</strong>
           </div>
           <div class="metric">
-            <span>点赞</span>
+            <span>Likes</span>
             <strong>{{ likeText }}</strong>
           </div>
           <div class="metric">
-            <span>模式</span>
+            <span>Mode</span>
             <strong>{{ modeText }}</strong>
           </div>
         </div>
 
         <div class="bottom-panel">
           <div class="comments">
-            <div class="comment notice">欢迎来到 {{ room.title }}</div>
+            <div class="comment notice">Welcome to {{ room.title }}</div>
             <div class="comment ws-status" :class="`is-${wsState}`">{{ wsStatusText }}</div>
             <div
               v-for="item in chatMessages"
@@ -117,7 +117,7 @@
                 @keydown.enter.prevent="sendChat"
               />
               <button class="send-btn" type="button" :disabled="!canSendChat || sendingChat" @click="sendChat">
-                {{ sendingChat ? '发送中' : '发送' }}
+                {{ sendingChat ? 'Sending' : 'Send' }}
               </button>
             </div>
           </div>
@@ -189,70 +189,71 @@ const routeRoomId = computed(() => {
 })
 
 const posterUrl = computed(() => room.value?.cover_url || '')
-const personaName = computed(() => room.value?.persona?.name || room.value?.title || '直播间')
+const personaName = computed(() => room.value?.persona?.name || room.value?.title || 'Live room')
 const avatarUrl = computed(() => room.value?.cover_url || '')
-const currentNickname = computed(() => baseStore.userinfo.nickname || '现场观众')
-const badgeText = computed(() => room.value?.display?.badge_text || '直播中')
+const currentNickname = computed(() => baseStore.userinfo.nickname || 'Viewer')
+const badgeText = computed(() => room.value?.display?.badge_text || 'Live')
 const giftList = computed(() => room.value?.gift_panel?.quick_gifts || [])
-const giftCurrencyName = computed(() => room.value?.gift_panel?.currency_name || '代币')
+const giftCurrencyName = computed(() => room.value?.gift_panel?.currency_name || 'Tokens')
 const onlineText = computed(() =>
   realtimeOnlineCount.value !== null
-    ? normalizeCountText(realtimeOnlineCount.value, '实时在线')
-    : normalizeCountText(room.value?.display?.online_text, '实时在线')
+    ? normalizeCountText(realtimeOnlineCount.value, 'Online')
+    : normalizeCountText(room.value?.display?.online_text, 'Online')
 )
 const likeText = computed(() =>
   realtimeLikeCount.value !== null
-    ? normalizeCountText(realtimeLikeCount.value, '热度上升')
-    : normalizeCountText(room.value?.display?.like_text, '热度上升')
+    ? normalizeCountText(realtimeLikeCount.value, 'Trending')
+    : normalizeCountText(room.value?.display?.like_text, 'Trending')
 )
 const modeText = computed(() => {
-  if (privilegeActive.value) return '特权流'
-  if (!room.value?.state?.mode) return '公共流'
-  if (room.value.state.mode === 'public') return '公共流'
-  if (room.value.state.mode === 'privilege') return '特权流'
-  if (room.value.state.mode === 'interaction') return '互动流'
+  if (privilegeActive.value) return 'VIP'
+  if (!room.value?.state?.mode) return 'Public'
+  if (room.value.state.mode === 'public') return 'Public'
+  if (room.value.state.mode === 'privilege') return 'VIP'
+  if (room.value.state.mode === 'interaction') return 'Interactive'
   return room.value.state.mode
 })
 const privilegeBadgeText = computed(() => {
   if (!privilegeActive.value) return ''
   if (privilegeCountdown.value > 0) {
-    return `特权 ${privilegeCountdown.value}s`
+    return `VIP ${privilegeCountdown.value}s`
   }
-  return '特权流'
+  return 'VIP'
 })
 const playModeText = computed(() => {
   switch (playbackMode.value) {
     case 'webrtc':
       return 'WebRTC'
     case 'preview':
-      return '预览'
+      return 'Preview'
     default:
       return ''
   }
 })
 const playModeTitle = computed(() => {
+  if (playbackMode.value?.includes('hls')) return 'Live'
   switch (playbackMode.value) {
     case 'webrtc':
-      return '当前播放: WebRTC'
+      return 'Playing · WebRTC'
     case 'preview':
-      return '当前播放: 预览视频'
+      return 'Playing · Preview'
     default:
-      return '当前播放: 加载中'
+      return 'Connecting…'
   }
 })
 const wsStatusText = computed(() => {
   if (isTokenInvalid.value) {
-    return '登录已过期，请刷新页面重新登录'
+    return 'Session expired. Please sign in again.'
   }
   switch (wsState.value) {
     case 'connecting':
-      return '弹幕连接中...'
+      return 'Connecting to chat…'
     case 'connected':
-      return '弹幕已连接，可实时收发'
+      return 'Chat connected'
     case 'error':
-      return '弹幕连接异常，正在回退重连'
+      return 'Reconnecting to chat…'
     default:
-      return room.value?.interaction?.allow_chat ? '准备连接弹幕服务' : '当前房间不开放弹幕'
+      return room.value?.interaction?.allow_chat ? 'Connecting to chat' : 'Chat disabled'
   }
 })
 const canSendChat = computed(() => {
@@ -262,18 +263,19 @@ const canSendGift = computed(() => {
   return Boolean(room.value?.interaction?.allow_gift && wsState.value === 'connected' && routeRoomId.value > 0)
 })
 const chatPlaceholder = computed(() => {
-  if (!room.value?.interaction?.allow_chat) return '当前房间不开放弹幕'
-  if (wsState.value !== 'connected') return '弹幕连接中...'
-  return '说点什么...'
+  if (!room.value?.interaction?.allow_chat) return 'Chat disabled'
+  if (wsState.value !== 'connected') return 'Connecting to chat…'
+  return 'Say something…'
 })
 const playModeDescription = computed(() => {
+  if (playbackMode.value?.includes('hls')) return room.value?.title || ''
   switch (playbackMode.value) {
     case 'webrtc':
-      return 'WebRTC 实时流，全端同步'
+      return 'Low latency'
     case 'preview':
-      return '未连上直播流，已回退到预览视频'
+      return 'Stream unavailable. Showing preview.'
     default:
-      return '正在判断真实播放源'
+      return 'Checking stream'
   }
 })
 const playModeBannerClass = computed(() => {
@@ -392,7 +394,7 @@ function playGiftEffectVideo(videoUrl: string, durationMs?: number) {
   if (!videoUrl) return
 
   // 密集送礼时避免频繁重启 webm 解码（低端手机会卡死）：
-  // 1.5s 内且是同一个特效 → 延长展示时间（不吞礼物反馈）；不同特效 → 立即切换
+  // 1.5s 内且是同一个特效 → 延长展示时间（不吞Gift反馈）；不同特效 → 立即切换
   const now = Date.now()
   if (now - lastEffectPlayedAt < 1500) {
     if (effectVideo.value.show && effectVideo.value.url === videoUrl && effectVideo.value.timer !== null) {
@@ -512,7 +514,7 @@ function connectRoomSocket(currentRoom: LiveRoom) {
         id: createTraceId('system'),
         kind: 'system',
         nickname: '',
-        content: `已进入 ${currentRoom.title}`
+        content: `Joined ${currentRoom.title}`
       })
       return
     }
@@ -526,7 +528,7 @@ function connectRoomSocket(currentRoom: LiveRoom) {
       appendChatMessage({
         id: String(data.message_id || createTraceId('chat')),
         kind: 'chat',
-        nickname: String(data.user?.nickname || '观众'),
+        nickname: String(data.user?.nickname || 'Viewer'),
         content: String(data.content || '')
       })
       sendingChat.value = false
@@ -534,28 +536,28 @@ function connectRoomSocket(currentRoom: LiveRoom) {
     }
 
     if (type === 'gift_message') {
-      const giftName = String(data.gift?.name || '礼物')
+      const giftName = String(data.gift?.name || 'Gift')
       const giftId = Number(data.gift?.gift_id || 0)
       const quantity = Math.max(1, Number(data.quantity || 1))
-      const nickname = String(data.user?.nickname || '观众')
+      const nickname = String(data.user?.nickname || 'Viewer')
       const triggerMode = String(data.gift?.trigger_mode || 'none')
       const effectVideoUrl = String(data.gift?.effect_video_url || '')
       appendChatMessage({
         id: String(data.order_no || createTraceId('gift')),
         kind: 'gift',
         nickname,
-        content: `送出了 ${giftName} x${quantity}`
+        content: `sent ${giftName} x${quantity}`
       })
       if (sendingGiftId.value === giftId && nickname === currentNickname.value) {
         sendingGiftId.value = null
       }
       if (triggerMode === 'privilege') {
         const durationSec = Number(data.gift?.trigger_duration_sec || 0)
-        privilegeToast.value = `${nickname} 送出 ${giftName}，触发特权`
+        privilegeToast.value = `${nickname} sent ${giftName} activated VIP`
         window.setTimeout(() => { privilegeToast.value = '' }, 3000)
       }
 
-      // 播放礼物特效视频
+      // 播放Gift特效视频
       if (effectVideoUrl) {
         playGiftEffectVideo(effectVideoUrl)
       }
@@ -565,17 +567,17 @@ function connectRoomSocket(currentRoom: LiveRoom) {
     if (type === 'privilege_started') {
       const durationSec = Number(data.duration_sec || 0)
       const expireTs = Date.now() + durationSec * 1000
-      const giftName = String(data.gift_name || '专属礼物')
+      const giftName = String(data.gift_name || 'VIP gift')
       privilegeGiftName.value = giftName
       startPrivilegeCountdown(expireTs)
-      privilegeToast.value = `${giftName} 已开启特权，持续 ${durationSec} 秒`
+      privilegeToast.value = `${giftName} activated VIP for ${durationSec}s`
       window.setTimeout(() => { privilegeToast.value = '' }, 4000)
       return
     }
 
     if (type === 'privilege_ended') {
       resetPrivilegeState()
-      privilegeToast.value = '特权已结束'
+      privilegeToast.value = 'VIP ended'
       window.setTimeout(() => { privilegeToast.value = '' }, 3000)
       return
     }
@@ -589,13 +591,13 @@ function connectRoomSocket(currentRoom: LiveRoom) {
 
     if (type === 'interaction_ready') {
       const durationSec = Number(data.duration_sec || 0)
-      privilegeToast.value = `AI 互动已就绪，持续 ${durationSec} 秒`
+      privilegeToast.value = `AI interaction ready for ${durationSec}s`
       window.setTimeout(() => { privilegeToast.value = '' }, 4000)
       return
     }
 
     if (type === 'interaction_ended') {
-      privilegeToast.value = 'AI 互动已结束'
+      privilegeToast.value = 'AI interaction ended'
       window.setTimeout(() => { privilegeToast.value = '' }, 4000)
       return
     }
@@ -612,7 +614,7 @@ function connectRoomSocket(currentRoom: LiveRoom) {
           ws = null
         }
         wsState.value = 'idle'
-        _notice('登录已过期，请刷新页面重新登录')
+        _notice('Session expired. Please sign in again.')
         return
       }
       if (payload.msg) {
@@ -677,7 +679,7 @@ function startPlaybackWatchdog() {
       return
     }
 
-    // 跟踪暂停时长，超过 10 秒才干预（短暂暂停是正常缓冲）
+    // 跟踪暂停时长，超过 10s才干预（短暂暂停是正常缓冲）
     if (v.paused && !v.ended) {
       if (lastPausedTime === 0) {
         lastPausedTime = Date.now()
@@ -732,7 +734,7 @@ async function loadRoom(roomId: number) {
   room.value = null
 
   if (roomId <= 0) {
-    error.value = '房间不存在'
+    error.value = 'Room not found'
     return
   }
 
@@ -741,7 +743,7 @@ async function loadRoom(roomId: number) {
   loading.value = false
 
   if (!res.success) {
-    error.value = '房间详情加载失败'
+    error.value = 'Unable to load room'
     return
   }
 
@@ -752,7 +754,7 @@ async function loadRoom(roomId: number) {
     id: createTraceId('welcome'),
     kind: 'system',
     nickname: '',
-    content: res.data.subtitle || `欢迎来到 ${res.data.title}`
+    content: res.data.subtitle || `Welcome to ${res.data.title}`
   })
   await startLivePlayback()
   connectRoomSocket(res.data)
@@ -763,12 +765,12 @@ function sendChat() {
   const content = chatDraft.value.trim()
   if (!canSendChat.value || !ws || ws.readyState !== WebSocket.OPEN || currentRoomId <= 0) {
     if (room.value?.interaction?.allow_chat) {
-      _notice('弹幕服务未连接')
+      _notice('Chat is disconnected')
     }
     return
   }
   if (content === '') {
-    _notice('请输入弹幕内容')
+    _notice('Enter a message')
     return
   }
 
@@ -786,7 +788,7 @@ function sendGift(gift: LiveGiftInfo) {
   const currentRoomId = routeRoomId.value
   if (!canSendGift.value || !ws || ws.readyState !== WebSocket.OPEN || currentRoomId <= 0) {
     if (room.value?.interaction?.allow_gift) {
-      _notice('礼物服务未连接')
+      _notice('Gifts unavailable')
     }
     return
   }
@@ -815,7 +817,7 @@ function goBack() {
 watch(
   routeRoomId,
   (roomId) => {
-    loadRoom(roomId)
+    if (isLoggedIn()) loadRoom(roomId)
   },
   { immediate: true }
 )

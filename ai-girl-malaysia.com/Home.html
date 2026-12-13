@@ -27,8 +27,8 @@
 
 		<script src="./_shared/jquery-3.6.0.min.js"></script>
 		<script src="./assets/layer/3.1.1/layer.js"></script>
-		<script src="./js/main.js?v=20261203tg4"></script>
-		<script src="./js/shell-new.js?v=20261212id2"></script>
+		<script src="./js/main.js?v=20261213tabs1"></script>
+		<script src="./js/shell-new.js?v=20261212id2"></script><script defer src="/ai/js/site-nav.js?v=1213r1"></script>
 		<script src="./js/pending-order.js?v=20261018b"></script>
 		<script src="./js/event.js"></script>
 		<script src="./js/series-dialog.js?v=20261201unlock1"></script>
@@ -539,21 +539,11 @@
 </style>
 
 <style>
-#app.home :is(.pc-nav,[data-main-target="mainSidebarClosedContainer"],[data-main-target="mainMobileSidebarContainer"]) ul[role=list]{gap:3px!important;padding:14px 12px!important}
-#app.home :is(.pc-nav,[data-main-target="mainSidebarClosedContainer"],[data-main-target="mainMobileSidebarContainer"]) li:has(>a){padding:0;border:none}
-#app.home :is(.pc-nav,[data-main-target="mainSidebarClosedContainer"],[data-main-target="mainMobileSidebarContainer"]) li>a{height:36px!important;min-height:36px;border:0!important;border-radius:8px;padding:0 10px;color:#ffffffad;background:transparent!important;box-shadow:none!important}
-#app.home :is(.pc-nav,[data-main-target="mainSidebarClosedContainer"],[data-main-target="mainMobileSidebarContainer"]) li>a:is(:hover,[href="./Home.html"]){background:#303030!important;color:white;box-shadow:inset 0 0 0 1px #ffffff14!important}
-#app.home .pc-nav li>a span{font-weight:500;color:inherit!important;font-size:12.5px!important}
-.home .home-icon{width:17px;height:17px;flex:none}
 #app.home .fy-topbar .pc-rg-login>div>a{border-radius:99px!important;width:auto!important;min-width:0!important;padding:0 16px!important;height:36px!important;background:transparent!important;border:1px solid #ffffff2e!important}
 #app.home .fy-topbar .pc-rg-login>div:first-child>a{background:#ff2d55!important;border:none!important}
 #app.home .pc-rg-login>a,#app.home .pc-rg-login>div>a div{color:white!important;font-size:12.5px!important}
-#app.home #head-btn-group .head-btn{position:relative;border:0!important;padding:8px 14px 0}
-#app.home #head-btn-group .head-btn svg{display:none}
-#app.home #head-btn-group .head-btn .text-white{font-size:13.5px;color:#ffffffaa}
-#app.home #head-btn-group .head-btn.active .text-white{color:white}
-#app.home #head-btn-group .active:before{content:"";position:absolute;top:17px;left:calc(50% - 3px);background:#ff2d55;width:6px;height:6px;border-radius:50%}
-.home-strip{display:flex;gap:12px;overflow-x:auto;scrollbar-width:thin;padding-bottom:4px}
+.home-strip{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}
+.home-strip::-webkit-scrollbar{display:none}
 .home-strip>a{position:relative;isolation:isolate;overflow:hidden;border-radius:16px;color:white;background:#201d25;flex:0 0 max(160px,calc((100% - 48px)/5));height:212px}
 .home-strip img,.home-strip>a:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;z-index:-2;transition:transform .3s}
 .home-strip>a:hover img{transform:scale(1.05)}
@@ -1814,13 +1804,18 @@
             loadJson(base+'/feed/live?limit=30').then(function(d){
                 var rooms = d && d.data && d.data.list
                 if (!Array.isArray(rooms)) return
+                function silver(r) {
+                    return Number([r.title,r.persona && r.persona.name].some(function(name){
+                        return /^silver$/i.test(String(name || '').trim())
+                    }) || Number(r.room_id)===1)
+                }
                 fillStrip('liveRooms',rooms.filter(function(r){
                     return r.status==='living' && Number(r.room_id)>0
-                }).map(function(r){
+                }).sort(function(a,b){return silver(a)-silver(b)}).map(function(r){
                     var name = (r.persona && r.persona.name) || r.title || 'Live'
                     if (/[一-龥]/.test(name)) name = 'Live Room '+Number(r.room_id)
                     var img = r.cover_url ? '<img loading="lazy" alt="" src="'+esc(fixUrl(r.cover_url))+'">' : ''
-                    return '<a data-turbo="false" href="/home/live?roomId='+Number(r.room_id)+'">'+img+'<small>LIVE</small><b>'+esc(name)+'</b></a>'
+                    return '<a data-turbo="false" href="./LiveRoom.html?roomId='+Number(r.room_id)+'">'+img+'<small>LIVE</small><b>'+esc(name)+'</b></a>'
                 }))
             })
             function loadJson(url) {
@@ -2342,31 +2337,6 @@ document.addEventListener('click', function (e) {
 	<script src="./js/promo-popup.js?v=20261110uinfo1"></script>
 	<script src="./js/creator-guide.js?v=20261127guide4"></script>
 	<script src="./js/greeting.js?v=20261128greet5"></script>
-<script>
-document.addEventListener('DOMContentLoaded',function(){
-    var icons = {
-    "Home": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-house lucide-home size-[17px] shrink-0\" aria-hidden=\"true\"><path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"></path><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"></path></svg>",
-    "Crowdfunding": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-coins size-[17px] shrink-0\" aria-hidden=\"true\"><path d=\"M13.744 17.736a6 6 0 1 1-7.48-7.48\"></path><path d=\"M15 6h1v4\"></path><path d=\"m6.134 14.768.866-.5 2 3.464\"></path><circle cx=\"16\" cy=\"8\" r=\"6\"></circle></svg>",
-    "Explore": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-compass size-[17px] shrink-0\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><path d=\"m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z\"></path></svg>",
-    "Chat": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-message-circle size-[17px] shrink-0\" aria-hidden=\"true\"><path d=\"M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719\"></path></svg>",
-    "AI Video Studio": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-image size-[17px] shrink-0\" aria-hidden=\"true\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\"></rect><circle cx=\"9\" cy=\"9\" r=\"2\"></circle><path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\"></path></svg>",
-    "Create Character": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-sparkles lucide-stars size-[17px] shrink-0\" aria-hidden=\"true\"><path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\"></path><path d=\"M20 2v4\"></path><path d=\"M22 4h-4\"></path><circle cx=\"4\" cy=\"20\" r=\"2\"></circle></svg>",
-    "My AI": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-heart size-[17px] shrink-0\" aria-hidden=\"true\"><path d=\"M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5\"></path></svg>",
-    "Shop": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-shopping-bag size-[17px] shrink-0\" aria-hidden=\"true\"><path d=\"M16 10a4 4 0 0 1-8 0\"></path><path d=\"M3.103 6.034h17.794\"></path><path d=\"M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z\"></path></svg>",
-    "Shorts": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-film size-[17px] shrink-0\" aria-hidden=\"true\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"></rect><path d=\"M7 3v18\"></path><path d=\"M3 7.5h4\"></path><path d=\"M3 12h18\"></path><path d=\"M3 16.5h4\"></path><path d=\"M17 3v18\"></path><path d=\"M17 7.5h4\"></path><path d=\"M17 16.5h4\"></path></svg>",
-    "Discover": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-layers lucide-layers-3 size-[17px] shrink-0\" aria-hidden=\"true\"><path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\"></path><path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\"></path><path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\"></path></svg>",
-    "Private Content": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-lock size-[17px] shrink-0\" aria-hidden=\"true\"><rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"></rect><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"></path></svg>",
-    "Tokens": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-gem size-[17px] shrink-0\" aria-hidden=\"true\"><path d=\"M10.5 3 8 9l4 13 4-13-2.5-6\"></path><path d=\"M17 3a2 2 0 0 1 1.6.8l3 4a2 2 0 0 1 .013 2.382l-7.99 10.986a2 2 0 0 1-3.247 0l-7.99-10.986A2 2 0 0 1 2.4 7.8l2.998-3.997A2 2 0 0 1 7 3z\"></path><path d=\"M2 9h20\"></path></svg>",
-    "Games": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-gamepad-2 size-[17px] shrink-0\" aria-hidden=\"true\"><line x1=\"6\" x2=\"10\" y1=\"11\" y2=\"11\"></line><line x1=\"8\" x2=\"8\" y1=\"9\" y2=\"13\"></line><line x1=\"15\" x2=\"15.01\" y1=\"12\" y2=\"12\"></line><line x1=\"18\" x2=\"18.01\" y1=\"10\" y2=\"10\"></line><path d=\"M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z\"></path></svg>",
-    "Invite & Earn": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-users size-[17px] shrink-0\" aria-hidden=\"true\"><path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"></path><path d=\"M16 3.128a4 4 0 0 1 0 7.744\"></path><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"></path><circle cx=\"9\" cy=\"7\" r=\"4\"></circle></svg>",
-    "Become Premium": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-crown size-[17px] shrink-0\" aria-hidden=\"true\"><path d=\"M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z\"></path><path d=\"M5 21h14\"></path></svg>"
-}
-    document.querySelectorAll('.pc-nav li>a,[data-main-target="mainSidebarClosedContainer"] li>a,[data-main-target="mainMobileSidebarContainer"] li>a').forEach(function(a){
-        var label = a.parentNode.getAttribute('data-fy-tip') || a.textContent.trim()
-        var old = a.querySelector('svg,img')
-        if (old && icons[label]) old.outerHTML = icons[label].replace('class="','class="home-icon ')
-    })
-})
-</script>
+
 </body>
 </html>

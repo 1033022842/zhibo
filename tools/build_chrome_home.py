@@ -23,15 +23,14 @@ def build(html,brand):
         insert('<section class="c-shelf" id="'+before+'"',block.replace('>Sugus</em>', '>'+brand+'</em>'))
     insert('function loadJson(url) {',between('function fillStrip(', 'function loadJson(url) {'))
     insert('// 轮播独立加载','renderExperiences(store.girls.chars)')
-    insert('</head>',between("<script>\ndocument.addEventListener('DOMContentLoaded',function(){\n    var icons =",'</script>')+'</script>')
+    insert('</head>', '<script defer src="/ai/js/site-nav.js?v=1213r1"></script>')
     html,n=re.subn(r"(SVG\.chat \+ '</a>') \+\n[^\n]+SVG\.shorts[^\n]+\n[^\n]+SVG\.priv[^\n]+",r"\1;",html)
     if n!=1: raise ValueError('unexpected card actions')
-    return html
+    return re.sub(r'(/js/main\.js\?v=)[\w-]+', r'\g<1>20261213tabs1',html)
 
 if __name__=='__main__':
     for name,brand in dict(kiss='Kisss',heygirl='Heygirl',sugus='Sugus',kelymi='Loveya').items():
         folder=Path(sys.argv[1])/name
         html=build((folder/'decBase.html').read_text('utf8'),brand)
         (folder/'decHome.html').write_bytes(html.encode())
-
 

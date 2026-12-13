@@ -627,7 +627,7 @@
 
 		  
 		  
-        $('.head-btn').on('click', function(){
+        $('.head-btn[data-id]').on('click', function(){
           $('.head-btn .border-rose-400 .text-rose-400').removeClass('text-rose-400').addClass('text-white')
           $('.head-btn .border-rose-400').removeClass('border-rose-400').addClass('border-transparent')
           $(this).addClass('border-rose-400').removeClass('border-transparent')
