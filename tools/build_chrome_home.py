@@ -1,0 +1,35 @@
+"""Apply the shared Home sections to a branded ai-next/chrome snapshot."""
+import re
+from pathlib import Path
+import sys
+
+source = (Path(__file__).resolve().parents[1]/'ai-girl-malaysia.com/Home.html').read_text('utf8')
+
+def between(start,end):
+    i = source.index(start)
+    return source[i:source.index(end,i)]
+
+def build(html,brand):
+    def insert(marker,block):
+        nonlocal html
+        if html.count(marker)!=1:
+            raise ValueError(marker)
+        html=html.replace(marker,block+'\n'+marker)
+    css=between('<style>\n#app.home','</style>')+'</style>'
+    insert('</head>',css.replace('padding:8px 14px 0}', 'padding:8px 14px 0!important}'))
+    for key,before in [('experiences','shortsShelf'),('liveRooms','privateShelf')]:
+        block=between('<section class="c-shelf" id="'+key+'"','</section>')+'</section>'
+        insert('<section class="c-shelf" id="'+before+'"',block.replace('>Sugus</em>', '>'+brand+'</em>'))
+    insert('function loadJson(url) {',between('function fillStrip(', 'function loadJson(url) {'))
+    insert('// 轮播独立加载','renderExperiences(store.girls.chars)')
+    insert('</head>',between("<script>\ndocument.addEventListener('DOMContentLoaded',function(){\n    var icons =",'</script>')+'</script>')
+    html,n=re.subn(r"(SVG\.chat \+ '</a>') \+\n[^\n]+SVG\.shorts[^\n]+\n[^\n]+SVG\.priv[^\n]+",r"\1;",html)
+    if n!=1: raise ValueError('unexpected card actions')
+    return html
+
+if __name__=='__main__':
+    for name,brand in dict(kiss='Kisss',heygirl='Heygirl',sugus='Sugus',kelymi='Loveya').items():
+        folder=Path(sys.argv[1])/name
+        html=build((folder/'decBase.html').read_text('utf8'),brand)
+        (folder/'decHome.html').write_bytes(html.encode())
+
