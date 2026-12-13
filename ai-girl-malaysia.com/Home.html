@@ -514,7 +514,30 @@
     <script src="./js/watch-history.js?v=20261104brand"></script>
     <script src="./js/tracking.js?v=20261212geo1"></script>
 		<script src="./js/welcome-bonus.js?v=20261127wb2"></script>
-	</head>
+	<style id="home-mobile-cards">
+@media (max-width: 767px) {
+  /* Keep both rows and fixed entries on the same tracks across chrome and legacy layouts. */
+  #app :is(#rowGrid, #shelves .c-row-grid, #shortsGrid) {
+    --tile-width: clamp(96px, (100vw - 53px) / 3.1, 128px);
+    --tile-height: calc(var(--tile-width) * 5 / 3);
+    grid-auto-columns: var(--tile-width) !important;
+    grid-template-rows: repeat(2, var(--tile-height)) !important;
+    gap: 10px !important;
+  }
+  #app #shortsGrid.c-row-grid {
+    --tile-width: 138px;
+    grid-template-rows: var(--tile-height) !important;
+  }
+  #app :is(#rowGrid, #shelves .c-row-grid, #shortsGrid) > li,
+  #app :is(#rowGrid, #shelves .c-row-grid, #shortsGrid) :is(.c-card, .c-feature-entry, .c-skeleton, .c-viewall) {
+    box-sizing: border-box;
+    width: var(--tile-width) !important;
+    height: var(--tile-height) !important;
+    max-height: none !important;
+  }
+}
+</style>
+</head>
 	<body class="bg-main pages home" id="app" data-controller="main" data-onesignal-enabled="false" data-main-is-sidebar-opened-value="true" data-main-is-current-user-signed-in="" data-main-selected-character-id-from-generate-image="">
 
 		<!-- ===== 移动端：顶部「安装 App」提示条（添加到主屏幕，无需下载） ===== -->
