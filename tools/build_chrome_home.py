@@ -27,6 +27,9 @@ def build(html,brand):
     insert('</head>',between('<link rel="stylesheet" href="/ai/assets/home-footer.css', '</head>'))
     html,n=re.subn(r"(SVG\.chat \+ '</a>') \+\n[^\n]+SVG\.shorts[^\n]+\n[^\n]+SVG\.priv[^\n]+",r"\1;",html)
     if n!=1: raise ValueError('unexpected card actions')
+    html=html.replace('.c-topbar{top:56px}', '.c-topbar{top:0}').replace(
+        '.c-appdl{display:flex;position:fixed;left:0;right:0;top:0;z-index:45;',
+        '.c-appdl{display:flex;position:absolute;left:0;right:0;top:64px;z-index:30;')
     return re.sub(r'(/js/main\.js\?v=)[\w-]+', r'\g<1>20261213tabs1',html)
 
 if __name__=='__main__':
