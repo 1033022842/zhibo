@@ -329,6 +329,53 @@ def report_preflight(problems, client):
         print("     提示：uta-api 埋点会把用户数据发往原站，务必手工删除。")
     return not fatal
 
+def repair_public_brand(cli, cfg):
+    """Correct inherited template values without replacing customer legal pages."""
+    domain = {None: "sugus.ai", "kiss": "kisss.ai", "heygirl": "heygirl.live",
+              "loveya": "loveya.ai"}[cfg["brand"]]
+    command = "cd " + cfg["site"] + " && python3 - " + domain + """ <<'PY'
+import os, sys, pathlib, tempfile, shutil, hashlib
+domain = sys.argv[1].encode()
+support = b'support@chinoir.life' if domain == b'loveya.ai' else b'support@' + domain
+for page in pathlib.Path('.').glob('*.html'):
+    if page.is_symlink():
+        continue
+    old = data = page.read_bytes()
+    if domain != b'sugus.ai':
+        data = data.replace(b'support@sugusmail.ai', support)
+        data = data.replace(b'support@sugus.ai', support)
+        data = data.replace(b'wss://www.sugus.ai/cable', b'wss://'+domain+b'/cable')
+        data = data.replace(b'wss://sugus.ai/cable', b'wss://'+domain+b'/cable')
+    if domain == b'loveya.ai':
+        data = data.replace(b'support@loveya.ai', support)
+    if page.name == 'invite.html':
+        data = data.replace(b'heygirl.live', domain)
+    if data == old:
+        continue
+    backup = pathlib.Path('/root/brand-page-backups')
+    backup.mkdir(mode=0o700, exist_ok=True)
+    shutil.copy2(page, backup / (page.name+'.'+hashlib.sha256(old).hexdigest()))
+    stat = page.stat()
+    with tempfile.NamedTemporaryFile(dir='.', delete=False) as f:
+        f.write(data)
+        os.fchown(f.fileno(), stat.st_uid, stat.st_gid)
+        os.fchmod(f.fileno(), stat.st_mode & 0o777)
+    if page.read_bytes() != old:
+        os.unlink(f.name)
+        raise RuntimeError(str(page)+' changed during sync')
+    os.replace(f.name, page)
+    if page.read_bytes() != data:
+        raise RuntimeError(str(page))
+    print(page)
+PY"""
+    _, out, err = cli.exec_command(command, timeout=90)
+    changed = out.read().decode().splitlines()
+    if out.channel.recv_exit_status():
+        raise RuntimeError(err.read().decode())
+    print(domain, "updated", len(changed), changed[:15])
+
+
+
 def connect(cfg):
     """SSH 连接：端口默认 22，配置里给了 "port" 就用它（kiss 是 20203）"""
     cli = paramiko.SSHClient(); cli.set_missing_host_key_policy(paramiko.AutoAddPolicy())
@@ -582,6 +629,11 @@ def sync_client(name, cfg, dry, full, init_snapshot=False, include_files=False, 
                 f'else bash {kit}/tools/apply_brand.sh {brand} {cfg["site"]} {kit} 2>&1 | tail -3; fi',
                 timeout=300)
             print("  apply_brand:", out.read().decode().strip())
+        else:
+            cli = connect(cfg)
+        try:
+            repair_public_brand(cli, cfg)
+        finally:
             cli.close()
 
     # PHP 有变更：reload php-fpm（opcache 会缓存文件，不 reload 等于没生效）
