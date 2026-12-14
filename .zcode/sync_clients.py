@@ -337,7 +337,11 @@ def repair_public_brand(cli, cfg):
 import os, sys, pathlib, tempfile, shutil, hashlib
 domain = sys.argv[1].encode()
 support = b'support@chinoir.life' if domain == b'loveya.ai' else b'support@' + domain
-for page in pathlib.Path('.').glob('*.html'):
+pages = list(pathlib.Path('.').glob('*.html'))
+shell = pathlib.Path('js/shell-new.js')
+if shell.is_file():
+    pages.append(shell)
+for page in pages:
     if page.is_symlink():
         continue
     old = data = page.read_bytes()
@@ -356,7 +360,7 @@ for page in pathlib.Path('.').glob('*.html'):
     backup.mkdir(mode=0o700, exist_ok=True)
     shutil.copy2(page, backup / (page.name+'.'+hashlib.sha256(old).hexdigest()))
     stat = page.stat()
-    with tempfile.NamedTemporaryFile(dir='.', delete=False) as f:
+    with tempfile.NamedTemporaryFile(dir=str(page.parent), delete=False) as f:
         f.write(data)
         os.fchown(f.fileno(), stat.st_uid, stat.st_gid)
         os.fchmod(f.fileno(), stat.st_mode & 0o777)
