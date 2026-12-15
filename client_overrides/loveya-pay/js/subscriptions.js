@@ -473,6 +473,13 @@
         pmRenderAll()
     }
 
+    /** 真实总价对比：原价总额 vs 实付总额，四舍五入到整数百分比 */
+    function saving(p) {
+        var listPrice = Math.round(Number(p.compare_price) * 100) * (parseInt(p.months, 10) || 1)
+        var paid = Math.round(Number(p.usd_price) * 100)
+        return listPrice > paid && paid > 0 ? Math.round((listPrice - paid) * 100 / listPrice) : 0
+    }
+
     /** 单张卡片：写回档位属性、价格、折扣角标、tokens 下拉 */
     function fillCard($wrap, list) {
         var months = TYPE_MONTHS[$wrap.attr('data-plan-type')] || 1
@@ -541,14 +548,23 @@
             .text(baseCmp > basePer ? money(baseCmp) : '')
             .toggle(baseCmp > basePer)
 
-        // 折扣角标：按 5% 向下取整（参考页 70% OFF / 35% OFF 同算法）
-        if (baseCmp > basePer && baseCmp > 0) {
-            var off = Math.floor((1 - basePer / baseCmp) * 100 / 5) * 5
-            $wrap.find('p').filter(function () { return /% OFF/.test($(this).text()) }).text(off + '% OFF').show()
-        } else {
-            // 无折扣时把参考页写死的「70% OFF」藏掉，避免新定价显示假折扣
-            $wrap.find('p').filter(function () { return /% OFF/.test($(this).text()) }).hide()
+        // 折扣角标：按当前 tokens 档位的真实总价计算，不沿用写死的 70%/35%
+        function updateOffer(n) {
+            var plan = byTokens[String(n)] || base
+            var off = saving(plan)
+            var $badge = $wrap.find('[data-plan-discount]')
+            $badge.text(off ? off + '% OFF' : '').parent().toggle(off > 0)
         }
+        updateOffer(String(base.tokens_month))
+        var wrapNode = $wrap[0]
+        if (wrapNode.subscriptionOffer) {
+            window.removeEventListener('click', wrapNode.subscriptionOffer, true)
+        }
+        wrapNode.subscriptionOffer = function (event) {
+            var opt = event.target.closest('.token-tier-option')
+            if (opt && wrapNode.contains(opt)) { updateOffer(opt.getAttribute('data-tokens')) }
+        }
+        window.addEventListener('click', wrapNode.subscriptionOffer, true)
 
         // 弹窗取值用（参考站的控制器点击卡片时读这三个属性）
         $card.attr('data-sub-card-button-plan-title-value', tierTitle(months, base.tokens_month))
@@ -574,9 +590,10 @@
             } else {
                 var delta = per - basePer
                 $opt.find('.token-tier-option-delta').text('+' + (window.SITE_CURRENCY || '$') + delta.toFixed(2) + '/mo')
-                if (cmp > per && cmp > 0) {
+                var optOff = saving(p)
+                if (optOff > 0) {
                     $opt.find('.token-tier-option-savings')
-                        .text('Save ' + (Math.floor((1 - per / cmp) * 100 / 5) * 5) + '%').show()
+                        .text('Save ' + optOff + '%').show()
                 } else {
                     $opt.find('.token-tier-option-savings').hide()
                 }
