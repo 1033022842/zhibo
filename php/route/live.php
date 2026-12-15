@@ -76,6 +76,7 @@ Route::post('live/refresh_token',    '\app\api\controller\Live@refreshToken');
 Route::get('live/channelType',       '\app\api\controller\Live@channelType');
 Route::get('live/customPrice',       '\app\api\controller\Live@customPrice');
 Route::post('live/guestChatStatus',  '\app\api\controller\Live@guestChatStatus');
+Route::post('live/changeConversation', '\app\api\controller\Live@changeConversation')->middleware(\app\live\middleware\Auth::class);
 Route::get('live/chatHistory',       '\app\api\controller\Live@chatHistory');
 Route::get('live/chatConversations', '\app\api\controller\Live@chatConversations');
 Route::get('live/greeting',          '\app\api\controller\Live@greeting');

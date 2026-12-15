@@ -40,7 +40,7 @@ use app\live\validate\UserValidate;
 final class Live extends BaseController
 {
     protected array $middleware = [
-        \app\live\middleware\Auth::class => ['only' => ['logout', 'profile', 'userInfo', 'updateProfile', 'changePassword', 'changeEmail', 'deleteAccount', 'userSettings', 'saveUserSettings', 'userPersona', 'saveUserPersona', 'subscription', 'cancelSubscription', 'customRoleOne', 'customOneList', 'customRoleCreate', 'customRoleImageStatus', 'customRoleSave', 'customRoleRegenerate', 'upload', 'uploadMediaAsset', 'mediaAssetList', 'mediaAssetEdit', 'mediaAssetDelete', 'replayClips', 'affection', 'buyAffection', 'unlockVideo', 'unlockChatMedia', 'callCharge', 'tts', 'stt', 'voiceDiag']],
+        \app\live\middleware\Auth::class => ['only' => ['logout', 'profile', 'userInfo', 'updateProfile', 'changePassword', 'changeEmail', 'deleteAccount', 'userSettings', 'saveUserSettings', 'userPersona', 'saveUserPersona', 'subscription', 'cancelSubscription', 'customRoleOne', 'customOneList', 'customRoleCreate', 'customRoleImageStatus', 'customRoleSave', 'customRoleRegenerate', 'upload', 'uploadMediaAsset', 'mediaAssetList', 'mediaAssetEdit', 'mediaAssetDelete', 'replayClips', 'affection', 'buyAffection', 'changeConversation', 'unlockVideo', 'unlockChatMedia', 'callCharge', 'tts', 'stt', 'voiceDiag']],
     ];
 
     private UserService $userService;
@@ -1856,9 +1856,29 @@ final class Live extends BaseController
     }
 
     /**
-     * AI 前端：获取聊天历史（只读当前登录用户自己的记录）
-     * GET { content_id, limit }
+     * 按当前账号重置或移除会话。POST { id, action }
      */
+    public function changeConversation()
+    {
+        $uid = $this->getAuthUserId();
+        $id = (string) $this->request->post('id', '');
+        $action = (string) $this->request->post('action', '');
+        if ($uid <= 0 || !in_array($action, ['reset', 'delete'], true)
+            || !preg_match('/^(?:home-|my-)?[1-9][0-9]{0,17}$/D', $id)) {
+            return $this->jsonFail(ResultCode::PARAM_ERROR, 'Invalid conversation');
+        }
+        $query = \think\facade\Db::connect('live_mysql')->table('lp_ai_chat_message')
+            ->where('user_id', $uid)->where('chat_state', '<>', 1);
+        if (ctype_digit($id)) {
+            $query->where('content_id', (int) $id);
+        } else {
+            $query->where('content_id', 0)->where('role_key', $id);
+        }
+        // Hide prior messages from history and AI context. Keep paid media and billing records intact.
+        $query->update(['chat_state' => $action === 'delete' ? 1 : 2]);
+        return $this->jsonSuccess(['action' => $action]);
+    }
+
     public function chatHistory()
     {
         $userId = $this->optionalAuthUserId();
@@ -1894,6 +1914,7 @@ final class Live extends BaseController
         $db = \think\facade\Db::connect('live_mysql');
         // 平台角色按 content_id 归档，首页/自建角色按 role_key 归档，两者都要出现在历史里
         $query = $db->table('lp_ai_chat_message')
+            ->where('chat_state', '<>', 1)
             ->where('user_id', $userId)
             ->where(function ($q) {
                 $q->where('content_id', '>', 0)->whereOr('role_key', '<>', '');
@@ -1915,7 +1936,7 @@ final class Live extends BaseController
         if (!empty($lastIds)) {
             $rows = $db->table('lp_ai_chat_message')
                 ->whereIn('id', $lastIds)
-                ->field(['id', 'content', 'media_kind', 'created_at'])
+                ->field(['id', 'content', 'media_kind', 'created_at', 'chat_state'])
                 ->select()
                 ->toArray();
             foreach ($rows as $r) {
@@ -1929,7 +1950,7 @@ final class Live extends BaseController
             $roleKey = (string) ($g['role_key'] ?? '');
             $last = $lastMap[(int) $g['last_id']] ?? [];
 
-            $lastMessage = (string) ($last['content'] ?? '');
+            $lastMessage = (int) ($last['chat_state'] ?? 0) === 2 ? 'New conversation' : (string) ($last['content'] ?? '');
             if ($lastMessage === '') {
                 $kind = (string) ($last['media_kind'] ?? '');
                 $lastMessage = $kind === 'voice' ? '[语音]' : ($kind === 'video' ? '[视频]' : '');
@@ -2117,11 +2138,14 @@ final class Live extends BaseController
     {
         $userId = $this->getAuthUserId();
         $contentId = (int) $this->request->get('content_id', 0);
-        if ($contentId <= 0) {
+        $roleKey = (string) $this->request->get('role_key', '');
+        if ($roleKey !== '' && preg_match('/^home-[1-9][0-9]{0,17}$/D', $roleKey)) {
+            $contentId = 0;
+        } elseif ($roleKey !== '' || $contentId <= 0) {
             return $this->jsonFail(ResultCode::PARAM_ERROR, 'content_id 无效');
         }
 
-        $data = (new AffectionService())->get($userId, $contentId);
+        $data = (new AffectionService())->get($userId, $contentId, $roleKey);
         return $this->jsonSuccess($data);
     }
 
@@ -2134,12 +2158,15 @@ final class Live extends BaseController
         $userId = $this->getAuthUserId();
         $contentId = (int) $this->request->post('content_id', 0);
         $amount = (int) $this->request->post('amount', 0);
-        if ($contentId <= 0) {
+        $roleKey = (string) $this->request->post('role_key', '');
+        if ($roleKey !== '' && preg_match('/^home-[1-9][0-9]{0,17}$/D', $roleKey)) {
+            $contentId = 0;
+        } elseif ($roleKey !== '' || $contentId <= 0) {
             return $this->jsonFail(ResultCode::PARAM_ERROR, 'content_id 无效');
         }
 
         try {
-            $result = (new AffectionService())->buy($userId, $contentId, $amount);
+            $result = (new AffectionService())->buy($userId, $contentId, $amount, $roleKey);
         } catch (BusinessException $e) {
             return $this->jsonFail($e->resultCode, $e->getMessage());
         }
@@ -2467,32 +2494,25 @@ final class Live extends BaseController
         // 素材地址（约定目录：/storage/chat_gifts/<canonical 首页键>/<gift_key>.mp4）
         $mediaUrl = '/storage/chat_gifts/' . $mediaKey . '/' . $gift['gift_key'] . '.mp4';
 
-        // 好感度：礼物配置 affection >= 0 用固定值，否则跟价格走；按 home-N → N 映射入账（与购买好感同空间）
         $affData = null;
         $affGain = (int) ($gift['affection'] ?? -1);
         if ($affGain < 0) {
             $affGain = $price;
         }
-        if ($affGain > 0) {
-            $cid = (int) preg_replace('/^home-/', '', $roleKey);
-            if ($cid > 0) {
-                $now = date('Y-m-d H:i:s');
-                $affRow = $db->table('lp_ai_affection')->where('user_id', $userId)->where('content_id', $cid)->find();
-                $newVal = min(100, (int) ($affRow['affection'] ?? 0) + $affGain);
-                if ($affRow) {
-                    $db->table('lp_ai_affection')->where('id', $affRow['id'])
-                        ->update(['affection' => $newVal, 'updated_at' => $now]);
-                } else {
-                    $db->table('lp_ai_affection')->insert([
-                        'user_id' => $userId, 'content_id' => $cid, 'affection' => $newVal,
-                        'created_at' => $now, 'updated_at' => $now,
-                    ]);
-                }
-                $affData = ['affection' => $newVal, 'max' => 100, 'unlocked' => $newVal >= 100, 'gain' => $affGain];
-            }
+        if ($affGain > 0 && preg_match('/^(?:home-)?[1-9][0-9]*$/D', $roleKey)) {
+            $home = strncmp($roleKey, 'home-', 5) === 0;
+            $cid = $home ? 0 : (int) $roleKey;
+            $key = $home ? $roleKey : '';
+            $service = new AffectionService();
+            $before = $service->get($userId, $cid, $key);
+            $db->table('lp_ai_affection')->where('user_id', $userId)
+                ->where('content_id', $cid)->where('role_key', $key)
+                ->update(['affection' => \think\facade\Db::raw('LEAST(100, affection + ' . (int) $affGain . ')'),
+                          'updated_at' => date('Y-m-d H:i:s')]);
+            $affData = $service->get($userId, $cid, $key);
+            $affData['gain'] = min($affGain, 100 - (int) $before['affection']);
         }
 
-        // 落一条礼物媒体消息（历史可见、换设备不丢）
         $this->saveChatMessage($userId, (string) $this->request->post('device_id', ''), 0, 'user', '', [
             'kind'         => 'chat_gift',
             'url'          => $mediaUrl,
@@ -2944,7 +2964,7 @@ final class Live extends BaseController
     {
         $query = \think\facade\Db::connect('live_mysql')
             ->table('lp_ai_chat_message')
-            ->where('user_id', $userId);
+            ->where('user_id', $userId)->where('chat_state', 0);
 
         if ($contentId > 0) {
             $query->where('content_id', $contentId);
