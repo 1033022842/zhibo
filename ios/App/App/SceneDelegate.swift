@@ -5,6 +5,7 @@ import Capacitor
 enum SugusConfig {
     static let appScheme = "sugusai"
     static let brandColor = UIColor(red: 0x17 / 255.0, green: 0x08 / 255.0, blue: 0x2b / 255.0, alpha: 1.0)
+    static let chromeColor = UIColor(red: 0x13 / 255.0, green: 0x13 / 255.0, blue: 0x13 / 255.0, alpha: 1.0)
 
     static let nativeResumeJS = "(function(){try{if(typeof window.__dshOnNativeResume==='function'){window.__dshOnNativeResume();}}catch(e){}})();"
 
@@ -229,7 +230,9 @@ final class RootShellViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = SugusConfig.brandColor
+        // Paint the status-bar area with the web header colour so it reads as one
+        // continuous top bar instead of a purple gap above the page.
+        view.backgroundColor = SugusConfig.chromeColor
         addChild(bridgeController)
         let childView = bridgeController.view!
         childView.translatesAutoresizingMaskIntoConstraints = false
@@ -238,7 +241,9 @@ final class RootShellViewController: UIViewController {
             childView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
             childView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             childView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            childView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor)
+            // Let the page run under the home indicator; the site CSS already
+            // consumes env(safe-area-inset-bottom) for its fixed bottom bars.
+            childView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         bridgeController.didMove(toParent: self)
         bridgeController.statusBarStyle = .lightContent

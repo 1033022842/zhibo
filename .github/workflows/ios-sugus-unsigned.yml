@@ -16,7 +16,7 @@ jobs:
     env:
       PROJECT: ios/App/App.xcodeproj
       SCHEME: App
-      IPA_NAME: SugusAI-1.0.2-unsigned.ipa
+      IPA_NAME: SugusAI-1.0.3-unsigned.ipa
     steps:
       - name: Checkout build branch
         uses: actions/checkout@v4
@@ -58,8 +58,8 @@ jobs:
         with:
           name: SugusAI-unsigned-IPA
           path: |
-            SugusAI-1.0.2-unsigned.ipa
-            SugusAI-1.0.2-unsigned.ipa.sha256
+            SugusAI-1.0.3-unsigned.ipa
+            SugusAI-1.0.3-unsigned.ipa.sha256
           if-no-files-found: error
           retention-days: 14
 
