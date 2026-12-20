@@ -1,0 +1,21 @@
+{
+  "appId": "ai.sugus.app",
+  "appName": "Sugus AI",
+  "webDir": "www",
+  "server": {
+    "url": "https://sugus.ai/ai/Home.html",
+    "errorPath": "index.html",
+    "allowNavigation": [
+      "sugus.ai",
+      "www.sugus.ai"
+    ]
+  },
+  "ios": {
+    "backgroundColor": "#17082b",
+    "contentInset": "never",
+    "webContentsDebuggingEnabled": false,
+    "scrollEnabled": true,
+    "zoomEnabled": false,
+    "limitsNavigationsToAppBoundDomains": false
+  }
+}
