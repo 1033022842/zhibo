@@ -1,0 +1,12 @@
+App/build
+App/Pods
+App/output
+DerivedData
+xcuserdata
+
+# Cordova plugins for Capacitor
+capacitor-cordova-ios-plugins
+
+# Generated native config (keep capacitor.config.json and public/ committed
+# so this focused Heygirl iOS branch builds without running the Android pipeline)
+App/App/config.xml

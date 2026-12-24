@@ -1,0 +1,79 @@
+name: Build Heygirl iOS unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ios-heygirl-shell
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      PROJECT: ios/App/App.xcodeproj
+      SCHEME: App
+      IPA_NAME: Heygirl-1.0.3-unsigned.ipa
+    steps:
+      - name: Checkout build branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build unsigned app
+        run: |
+          set -euo pipefail
+          DERIVED_DATA="$RUNNER_TEMP/DerivedData"
+          xcodebuild \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$DERIVED_DATA" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+          APP_PATH="$DERIVED_DATA/Build/Products/Release-iphoneos/App.app"
+          test -d "$APP_PATH"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/App.app"
+          cd "$RUNNER_TEMP/ipa"
+          /usr/bin/zip -qry "$GITHUB_WORKSPACE/$IPA_NAME" Payload
+          cd "$GITHUB_WORKSPACE"
+          shasum -a 256 "$IPA_NAME" | tee "$IPA_NAME.sha256"
+          ls -lh "$IPA_NAME"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Heygirl-unsigned-IPA
+          path: |
+            Heygirl-1.0.3-unsigned.ipa
+            Heygirl-1.0.3-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish IPA to ios-heygirl-ipa branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B ios-heygirl-ipa
+          mkdir -p ios-dist
+          cp "$IPA_NAME" ios-dist/Heygirl-unsigned.ipa
+          cp "$IPA_NAME.sha256" ios-dist/Heygirl-unsigned.ipa.sha256
+          git add -f ios-dist/Heygirl-unsigned.ipa ios-dist/Heygirl-unsigned.ipa.sha256
+          git commit -m "Build unsigned Heygirl iOS IPA ${GITHUB_SHA::7}"
+          git push --force origin HEAD:refs/heads/ios-heygirl-ipa
